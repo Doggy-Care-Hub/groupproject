@@ -6,7 +6,14 @@ import {
   createUserWithEmailAndPassword,
   updateProfile
 } from "firebase/auth";
-import { auth } from "../firebase";
+
+import {
+  doc,
+  setDoc,
+  serverTimestamp
+} from "firebase/firestore";
+
+import { auth, db } from "../firebase";
 
 export default function Register() {
   const [showPassword, setShowPassword] = useState(false);
@@ -15,15 +22,16 @@ export default function Register() {
   const [loading, setLoading] = useState(false);
 
   
+
 async function handleSubmit(event) {
   event.preventDefault();
 
-  // Get the form before starting the async operation
   const form = event.currentTarget;
   const formData = new FormData(form);
 
   const fullName = formData.get("fullName").trim();
   const email = formData.get("email").trim();
+  const phone = formData.get("phone").trim();
   const password = formData.get("password");
   const confirmPassword = formData.get("confirmPassword");
 
@@ -35,15 +43,31 @@ async function handleSubmit(event) {
   setLoading(true);
   setMessage("");
 
+  let accountCreated = false;
+
   try {
+    // 1. Create Firebase Authentication account
     const userCredential = await createUserWithEmailAndPassword(
       auth,
       email,
       password
     );
 
+    accountCreated = true;
+
+    // 2. Update user's display name
     await updateProfile(userCredential.user, {
       displayName: fullName
+    });
+
+    // 3. Save user details in Firestore
+    await setDoc(doc(db, "users", userCredential.user.uid), {
+      uid: userCredential.user.uid,
+      fullName: fullName,
+      email: email,
+      phone: phone,
+      role: "user",
+      createdAt: serverTimestamp()
     });
 
     setMessage("Account created successfully! You can now log in.");
@@ -53,7 +77,11 @@ async function handleSubmit(event) {
   } catch (error) {
     console.error("Registration error:", error);
 
-    if (error.code === "auth/email-already-in-use") {
+    if (accountCreated) {
+      setMessage(
+  "Your Authentication account was created, but saving your profile failed. Please contact the administrator."
+);
+    } else if (error.code === "auth/email-already-in-use") {
       setMessage("This email is already registered.");
     } else if (error.code === "auth/weak-password") {
       setMessage("Password must contain at least 6 characters.");
@@ -62,10 +90,12 @@ async function handleSubmit(event) {
     } else {
       setMessage(error.message);
     }
+
   } finally {
     setLoading(false);
   }
 }
+
 
 
   return (

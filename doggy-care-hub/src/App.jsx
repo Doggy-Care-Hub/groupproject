@@ -16,6 +16,7 @@ import CareGuidance from "./pages/CareGuidance.jsx";
 import Assistant from "./pages/Assistant.jsx";
 import Profile from "./pages/Profile.jsx";
 import "./index.css";
+import RequireAuth from "./components/RequireAuth.jsx";
 
 
 function PublicNavigation() {
@@ -155,7 +156,8 @@ function AppContent() {
   <Route path="/login" element={<Login />} />
   <Route path="/register" element={<Register />} />
 
-  {/* Shared workspace layout */}
+  {/* Protected workspace - Login required */}
+<Route element={<RequireAuth />}>
   <Route element={<WorkspaceLayout />}>
     <Route path="/dashboard" element={<Dashboard />} />
 
@@ -188,7 +190,8 @@ function AppContent() {
       path="/profile"
       element={<Profile />}
     />
-  </Route>
+    </Route>
+</Route>
 
   {/* Page not found */}
   <Route
