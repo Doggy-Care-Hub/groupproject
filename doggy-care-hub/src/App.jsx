@@ -46,6 +46,7 @@ import ManageNutrition from "./admin/pages/ManageNutrition.jsx";
 import ManageHealth from "./admin/pages/ManageHealth.jsx";
 import ManagePreventiveCare from "./admin/pages/ManagePreventiveCare.jsx";
 import ManageSystemContent from "./admin/pages/ManageSystemContent.jsx";
+import AdminRegister from "./admin/pages/AdminRegister.jsx";
 
 // Admin Layout
 import AdminLayout from "./admin/components/AdminLayout.jsx";
@@ -337,10 +338,8 @@ function AppContent() {
 
         {/* Admin Login - Standalone Page */}
 
-        <Route
-          path="/admin/login"
-          element={<AdminLogin />}
-        />
+        <Route path="/admin/login" element={<AdminLogin />} />
+<Route path="/admin/register" element={<AdminRegister />} />
 
 
         {/* Admin Pages - With Admin Layout */}

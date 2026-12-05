@@ -55,6 +55,11 @@ export default function AdminLogin() {
           </button>
         </form>
 
+        <p className="admin-auth-switch">
+          Don't have an account?{" "}
+          <Link to="/admin/register">Register</Link>
+        </p>
+
         <div className="admin-login-footer">
           <Link to="/">← Back to Home</Link>
           <p>DoggyCareHub Admin Portal</p>

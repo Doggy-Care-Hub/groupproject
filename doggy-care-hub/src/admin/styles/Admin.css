@@ -4918,3 +4918,137 @@
     width: 100%;
   }
 }
+
+
+
+/* ADMIN AUTHENTICATION PAGES */
+
+.admin-auth-page {
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 30px 20px;
+  background: var(--admin-page-bg);
+}
+
+.admin-auth-card {
+  width: 100%;
+  max-width: 440px;
+  padding: 38px;
+  background: var(--admin-white);
+  border: 1px solid var(--admin-border);
+  border-radius: 18px;
+  box-shadow: 0 8px 30px rgba(38, 59, 43, 0.08);
+}
+
+.admin-auth-icon {
+  width: 58px;
+  height: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 18px;
+  color: var(--admin-primary);
+  background: var(--admin-light-green);
+  border-radius: 16px;
+}
+
+.admin-auth-card h1 {
+  margin: 0;
+  color: var(--admin-text);
+  font-family: "Nunito", sans-serif;
+  font-size: 26px;
+  text-align: center;
+}
+
+.admin-auth-description {
+  margin: 10px 0 25px;
+  color: var(--admin-secondary);
+  font-size: 14px;
+  text-align: center;
+}
+
+.admin-form-group {
+  margin-bottom: 17px;
+}
+
+.admin-form-group label {
+  display: block;
+  margin-bottom: 7px;
+  color: var(--admin-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.admin-form-group input {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--admin-border);
+  border-radius: 9px;
+  outline: none;
+  font-family: inherit;
+  font-size: 14px;
+  box-sizing: border-box;
+  transition: border-color 0.2s ease;
+}
+
+.admin-form-group input:focus {
+  border-color: var(--admin-primary);
+}
+
+.admin-auth-button {
+  width: 100%;
+  padding: 13px;
+  margin-top: 5px;
+  border: none;
+  border-radius: 9px;
+  background: var(--admin-button);
+  color: white;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.admin-auth-button:hover {
+  background: var(--admin-button-hover);
+}
+
+.admin-auth-switch {
+  margin-top: 22px;
+  color: var(--admin-secondary);
+  font-size: 14px;
+  text-align: center;
+}
+
+.admin-auth-switch a,
+.admin-auth-home {
+  color: var(--admin-primary);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.admin-auth-switch a:hover,
+.admin-auth-home:hover {
+  text-decoration: underline;
+}
+
+.admin-auth-home {
+  display: block;
+  margin-top: 18px;
+  font-size: 13px;
+  text-align: center;
+}
+
+.admin-auth-error {
+  margin: 0 0 12px;
+  color: #c0392b;
+  font-size: 13px;
+}
+
+@media (max-width: 480px) {
+  .admin-auth-card {
+    padding: 26px 20px;
+  }
+}
