@@ -1,297 +1,334 @@
 
-import React, { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   Search,
-  Heart,
-  ShieldCheck,
-  Utensils,
-  Dumbbell,
-  Bath,
-  Stethoscope,
-  BookOpen,
   PawPrint,
-  AlertTriangle,
+  Heart,
+  Clock,
+  Sparkles,
+  Ruler,
+  X,
 } from "lucide-react";
 
-const guidanceItems = [
+const breeds = [
   {
-    id: 1,
-    title: "Daily Exercise",
-    category: "Exercise",
-    icon: Dumbbell,
-    description:
-      "Regular physical activity helps dogs maintain a healthy weight and supports their physical and mental well-being.",
-    tips: [
-      "Provide daily walks appropriate for your dog's age and breed.",
-      "Include safe play activities.",
-      "Allow enough rest between exercise sessions.",
-    ],
+    name: "Golden Retriever",
+    size: "Large",
+    temperament: "Friendly, intelligent, devoted",
+    lifespan: "10–12 years",
+    care: "Regular exercise, brushing, and companionship.",
+    emoji: "🐕",
   },
   {
-    id: 2,
-    title: "Balanced Nutrition",
-    category: "Nutrition",
-    icon: Utensils,
-    description:
-      "A balanced diet provides the nutrients dogs need for growth, energy and overall health.",
-    tips: [
-      "Choose food suitable for your dog's age and size.",
-      "Provide clean drinking water throughout the day.",
-      "Avoid giving foods that are unsafe for dogs.",
-    ],
+    name: "Shih Tzu",
+    size: "Small",
+    temperament: "Affectionate, playful, outgoing",
+    lifespan: "10–16 years",
+    care: "Frequent coat grooming, gentle exercise, and dental care.",
+    emoji: "🐩",
   },
   {
-    id: 3,
-    title: "Grooming and Hygiene",
-    category: "Hygiene",
-    icon: Bath,
-    description:
-      "Regular grooming helps maintain your dog's coat, skin, nails and general cleanliness.",
-    tips: [
-      "Brush your dog's coat regularly.",
-      "Keep nails at a suitable length.",
-      "Check ears, eyes and skin for unusual changes.",
-    ],
+    name: "Labrador Retriever",
+    size: "Large",
+    temperament: "Friendly, active, outgoing",
+    lifespan: "11–13 years",
+    care: "Daily exercise, weight management, and regular grooming.",
+    emoji: "🦮",
   },
   {
-    id: 4,
-    title: "Routine Health Check-ups",
-    category: "Health",
-    icon: Stethoscope,
-    description:
-      "Routine veterinary check-ups can help identify potential health concerns and support preventive care.",
-    tips: [
-      "Follow a suitable veterinary check-up schedule.",
-      "Keep vaccination and health records updated.",
-      "Discuss unusual behaviour or physical changes with a veterinarian.",
-    ],
+    name: "German Shepherd",
+    size: "Large",
+    temperament: "Confident, loyal, intelligent",
+    lifespan: "9–13 years",
+    care: "Consistent exercise, training, and coat maintenance.",
+    emoji: "🐕‍🦺",
   },
   {
-    id: 5,
-    title: "Dental Care",
-    category: "Hygiene",
-    icon: Heart,
-    description:
-      "Good dental care supports oral hygiene and helps reduce the risk of dental problems.",
-    tips: [
-      "Use dental products designed specifically for dogs.",
-      "Introduce tooth brushing gradually.",
-      "Ask a veterinarian about your dog's dental care needs.",
-    ],
+    name: "Beagle",
+    size: "Medium",
+    temperament: "Curious, cheerful, friendly",
+    lifespan: "10–15 years",
+    care: "Daily walks, scent-based activities, and ear care.",
+    emoji: "🐶",
   },
   {
-    id: 6,
-    title: "Vaccination Awareness",
-    category: "Preventive Care",
-    icon: ShieldCheck,
-    description:
-      "Vaccinations help protect dogs against certain infectious diseases. Requirements depend on individual circumstances.",
-    tips: [
-      "Follow the vaccination schedule recommended by your veterinarian.",
-      "Keep vaccination dates and records.",
-      "Ask your veterinarian about booster vaccinations.",
-    ],
+    name: "Pomeranian",
+    size: "Small",
+    temperament: "Lively, curious, confident",
+    lifespan: "12–16 years",
+    care: "Regular brushing, dental care, and supervised exercise.",
+    emoji: "🐕",
   },
 ];
 
-const preventiveItems = [
-  {
-    title: "Vaccination Schedule",
-    description:
-      "Keep vaccinations up to date according to your veterinarian's recommendations.",
-    icon: ShieldCheck,
-  },
-  {
-    title: "Parasite Prevention",
-    description:
-      "Discuss suitable flea, tick and worm prevention with your veterinarian.",
-    icon: Heart,
-  },
-  {
-    title: "Healthy Diet",
-    description:
-      "Provide balanced meals and fresh drinking water every day.",
-    icon: Utensils,
-  },
-  {
-    title: "Regular Exercise",
-    description:
-      "Maintain an exercise routine appropriate for your dog's age and condition.",
-    icon: Dumbbell,
-  },
-];
+const sizes = ["All", "Small", "Medium", "Large"];
 
-const categories = [
-  "All",
-  "Health",
-  "Nutrition",
-  "Exercise",
-  "Hygiene",
-  "Preventive Care",
-];
+export default function Breeds() {
+  const [search, setSearch] = useState("");
+  const [selectedSize, setSelectedSize] = useState("All");
+  const [selectedBreed, setSelectedBreed] = useState(null);
 
-function CareGuidance() {
-  const [activeCategory, setActiveCategory] = useState("All");
-  const [searchTerm, setSearchTerm] = useState("");
+  const filteredBreeds = breeds.filter((breed) => {
+    const query = search.trim().toLowerCase();
 
-  const filteredGuidance = useMemo(() => {
-    return guidanceItems.filter((item) => {
-      const matchesCategory =
-        activeCategory === "All" || item.category === activeCategory;
+    const matchesSearch =
+      `${breed.name} ${breed.temperament} ${breed.care}`
+        .toLowerCase()
+        .includes(query);
 
-      const searchText =
-        `${item.title} ${item.description} ${item.category}`.toLowerCase();
+    const matchesSize =
+      selectedSize === "All" || breed.size === selectedSize;
 
-      return matchesCategory && searchText.includes(searchTerm.toLowerCase());
-    });
-  }, [activeCategory, searchTerm]);
+    return matchesSearch && matchesSize;
+  });
+
+  function clearFilters() {
+    setSearch("");
+    setSelectedSize("All");
+  }
 
   return (
-    <div className="care-guidance-page">
-      <div className="care-guidance-header">
+    <main className="breeds-page">
+      {/* Page heading */}
+      <header className="breeds-heading">
         <div>
-          <span className="care-guidance-eyebrow">
-            <PawPrint size={16} /> DOGGY CARE HUB
-          </span>
-          <h1>Health Guidance</h1>
+          <span className="breeds-eyebrow">EXPLORE AND LEARN</span>
+          <h1>Dog Breeds</h1>
           <p>
-            Helpful information and recommendations to support your dog's
-            everyday health and well-being.
+            Discover breed characteristics, expected lifespans,
+            and everyday care essentials.
           </p>
         </div>
-      </div>
 
-      <section className="care-guidance-intro">
-        <div className="care-guidance-intro-content">
-          <span className="care-guidance-tag">CARE STARTS WITH KNOWLEDGE</span>
-          <h2>Give your dog the care they deserve.</h2>
-          <p>
-            Explore practical guidance on nutrition, exercise, hygiene and
-            preventive care to help you build healthy routines for your dog.
-          </p>
-        </div>
-        <div className="care-guidance-intro-icon">
-          <Heart size={76} strokeWidth={1.4} />
-        </div>
-      </section>
-
-      <section className="preventive-section">
-        <div className="care-section-heading">
+        <div className="breeds-total">
+          <PawPrint size={19} />
           <div>
-            <h2>Preventive Care</h2>
-            <p>Simple practices that support your dog's long-term well-being.</p>
+            <strong>{breeds.length}</strong>
+            <span>Sample breeds</span>
           </div>
         </div>
+      </header>
 
-        <div className="preventive-grid">
-          {preventiveItems.map((item) => {
-            const Icon = item.icon;
-
-            return (
-              <div className="preventive-card" key={item.title}>
-                <div className="preventive-icon">
-                  <Icon size={22} />
-                </div>
-                <h3>{item.title}</h3>
-                <p>{item.description}</p>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      <section className="guidance-library-section">
-        <div className="care-section-heading">
-          <div>
-            <h2>Explore Health Topics</h2>
-            <p>Browse useful guidance for your dog's daily care.</p>
-          </div>
-          <span className="guidance-count">
-            {filteredGuidance.length} topics
-          </span>
-        </div>
-
-        <div className="guidance-search">
-          <Search size={19} />
+      {/* Search and filters */}
+      <section className="breeds-filter-panel">
+        <div className="breeds-search">
+          <Search size={17} />
           <input
-            type="text"
-            placeholder="Search health topics..."
-            value={searchTerm}
-            onChange={(event) => setSearchTerm(event.target.value)}
+            type="search"
+            aria-label="Search dog breeds"
+            placeholder="Search by breed, temperament, or care..."
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
           />
-        </div>
 
-        <div className="guidance-categories">
-          {categories.map((category) => (
+          {search && (
             <button
-              key={category}
               type="button"
-              className={
-                activeCategory === category ? "active" : ""
-              }
-              onClick={() => setActiveCategory(category)}
+              className="breeds-clear-search"
+              onClick={() => setSearch("")}
+              aria-label="Clear search"
             >
-              {category}
+              <X size={15} />
             </button>
-          ))}
-        </div>
-
-        <div className="guidance-grid">
-          {filteredGuidance.length > 0 ? (
-            filteredGuidance.map((item) => {
-              const Icon = item.icon;
-
-              return (
-                <article className="guidance-card" key={item.id}>
-                  <div className="guidance-card-top">
-                    <div className="guidance-card-icon">
-                      <Icon size={23} />
-                    </div>
-                    <span className="guidance-category-label">
-                      {item.category}
-                    </span>
-                  </div>
-
-                  <h3>{item.title}</h3>
-                  <p className="guidance-description">
-                    {item.description}
-                  </p>
-
-                  <div className="guidance-tips">
-                    <h4>Helpful Tips</h4>
-                    <ul>
-                      {item.tips.map((tip, index) => (
-                        <li key={index}>{tip}</li>
-                      ))}
-                    </ul>
-                  </div>
-                </article>
-              );
-            })
-          ) : (
-            <div className="guidance-empty">
-              <BookOpen size={35} />
-              <h3>No topics found</h3>
-              <p>Try another search term or select a different category.</p>
-            </div>
           )}
         </div>
-      </section>
 
-      <section className="guidance-disclaimer">
-        <AlertTriangle size={22} />
-        <div>
-          <h3>Important Health Notice</h3>
-          <p>
-            This information is provided for general educational purposes
-            only. It does not replace professional veterinary advice,
-            diagnosis or treatment. If your dog shows unusual symptoms or
-            appears unwell, contact a qualified veterinarian.
-          </p>
+        <div className="breeds-size-filter">
+          <span className="breeds-filter-label">
+            <Ruler size={15} />
+            Size
+          </span>
+
+          <div className="breeds-filter-options">
+            {sizes.map((size) => (
+              <button
+                type="button"
+                key={size}
+                className={`breeds-filter-button ${
+                  selectedSize === size ? "selected" : ""
+                }`}
+                onClick={() => setSelectedSize(size)}
+                aria-pressed={selectedSize === size}
+              >
+                {size}
+              </button>
+            ))}
+          </div>
         </div>
       </section>
-    </div>
+
+      {/* Results heading */}
+      <div className="breeds-results-heading">
+        <div>
+          <h2>Browse Breeds</h2>
+          <p>
+            Showing {filteredBreeds.length} of {breeds.length} breeds
+          </p>
+        </div>
+
+        {(search || selectedSize !== "All") && (
+          <button
+            type="button"
+            className="breeds-reset-button"
+            onClick={clearFilters}
+          >
+            <X size={14} />
+            Clear filters
+          </button>
+        )}
+      </div>
+
+      {/* Breed cards */}
+      {filteredBreeds.length > 0 ? (
+        <section className="breed-grid">
+          {filteredBreeds.map((breed) => (
+            <article className="breed-card" key={breed.name}>
+              <div className="breed-art">
+                <span className="breed-emoji">{breed.emoji}</span>
+
+                <span className="breed-size-badge">
+                  {breed.size}
+                </span>
+              </div>
+
+              <div className="breed-card-body">
+                <div className="breed-card-title">
+                  <div>
+                    <h3>{breed.name}</h3>
+                    <p className="breed-temperament">
+                      {breed.temperament}
+                    </p>
+                  </div>
+
+                  <span className="breed-card-paw">
+                    <PawPrint size={17} />
+                  </span>
+                </div>
+
+                <div className="breed-lifespan">
+                  <Clock size={16} />
+                  <span>Expected lifespan</span>
+                  <strong>{breed.lifespan}</strong>
+                </div>
+
+                <div className="breed-care">
+                  <h4>
+                    <Heart size={15} />
+                    Care essentials
+                  </h4>
+                  <p>{breed.care}</p>
+                </div>
+
+                <button
+                  type="button"
+                  className="breed-details-button"
+                  onClick={() => setSelectedBreed(breed)}
+                >
+                  Explore breed
+                  <span aria-hidden="true">→</span>
+                </button>
+              </div>
+            </article>
+          ))}
+        </section>
+      ) : (
+        <section className="breeds-empty-state">
+          <div className="breeds-empty-icon">
+            <Search size={27} />
+          </div>
+          <h2>No breeds found</h2>
+          <p>
+            Try another search term or choose a different size.
+          </p>
+          <button
+            type="button"
+            className="breeds-reset-button"
+            onClick={clearFilters}
+          >
+            Clear filters
+          </button>
+        </section>
+      )}
+
+      {/* Breed details dialog */}
+      {selectedBreed && (
+        <div
+          className="breed-modal-backdrop"
+          onClick={() => setSelectedBreed(null)}
+        >
+          <section
+            className="breed-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="breed-modal-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="breed-modal-close"
+              aria-label="Close breed details"
+              onClick={() => setSelectedBreed(null)}
+            >
+              <X size={19} />
+            </button>
+
+            <div className="breed-modal-art">
+              <span>{selectedBreed.emoji}</span>
+            </div>
+
+            <span className="breeds-eyebrow">
+              BREED INFORMATION
+            </span>
+            <h2 id="breed-modal-title">{selectedBreed.name}</h2>
+
+            <div className="breed-modal-facts">
+              <div>
+                <span>Size</span>
+                <strong>{selectedBreed.size}</strong>
+              </div>
+              <div>
+                <span>Expected lifespan</span>
+                <strong>{selectedBreed.lifespan}</strong>
+              </div>
+            </div>
+
+            <div className="breed-modal-section">
+              <h3>
+                <Sparkles size={16} />
+                Temperament
+              </h3>
+              <p>{selectedBreed.temperament}</p>
+            </div>
+
+            <div className="breed-modal-section">
+              <h3>
+                <Heart size={16} />
+                Everyday care
+              </h3>
+              <p>{selectedBreed.care}</p>
+            </div>
+
+            <p className="breed-modal-note">
+              Individual dogs have different needs. Consult a
+              veterinarian or qualified dog-care professional for
+              advice tailored to your dog.
+            </p>
+
+            <button
+              type="button"
+              className="breeds-modal-done"
+              onClick={() => setSelectedBreed(null)}
+            >
+              Close details
+            </button>
+          </section>
+        </div>
+      )}
+
+      <p className="breeds-demo-notice">
+        Sample breed information for the frontend demo. Breed
+        profiles can be expanded and reviewed before release.
+      </p>
+    </main>
   );
 }
-
-export default CareGuidance;

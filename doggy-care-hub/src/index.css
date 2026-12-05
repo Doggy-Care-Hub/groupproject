@@ -1,4 +1,42 @@
 
+/* =========================================
+   LANDING PAGE - ADMIN LOGIN ACCESS
+========================================= */
+
+.landing-admin-access {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 20px;
+  color: #68766d;
+  font-size: 13px;
+}
+
+.landing-admin-access svg {
+  color: #4d7952;
+}
+
+.landing-admin-access a {
+  color: #4d7952;
+  font-weight: 700;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.landing-admin-access a:hover {
+  color: #397c48;
+  text-decoration: underline;
+}
+
+@media (max-width: 480px) {
+  .landing-admin-access {
+    font-size: 12px;
+    gap: 6px;
+  }
+}
+
+
 /* LANDING PAGE */
 
 .landing-page {
