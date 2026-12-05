@@ -1,5 +1,4 @@
-
-import React, { useMemo, useState } from "react";
+﻿import { useMemo, useState, useEffect } from "react";
 import {
   Search,
   Heart,
@@ -13,138 +12,112 @@ import {
   AlertTriangle,
 } from "lucide-react";
 
-const guidanceItems = [
-  {
-    id: 1,
-    title: "Daily Exercise",
-    category: "Exercise",
-    icon: Dumbbell,
-    description:
-      "Regular physical activity helps dogs maintain a healthy weight and supports their physical and mental well-being.",
-    tips: [
-      "Provide daily walks appropriate for your dog's age and breed.",
-      "Include safe play activities.",
-      "Allow enough rest between exercise sessions.",
-    ],
-  },
-  {
-    id: 2,
-    title: "Balanced Nutrition",
-    category: "Nutrition",
-    icon: Utensils,
-    description:
-      "A balanced diet provides the nutrients dogs need for growth, energy and overall health.",
-    tips: [
-      "Choose food suitable for your dog's age and size.",
-      "Provide clean drinking water throughout the day.",
-      "Avoid giving foods that are unsafe for dogs.",
-    ],
-  },
-  {
-    id: 3,
-    title: "Grooming and Hygiene",
-    category: "Hygiene",
-    icon: Bath,
-    description:
-      "Regular grooming helps maintain your dog's coat, skin, nails and general cleanliness.",
-    tips: [
-      "Brush your dog's coat regularly.",
-      "Keep nails at a suitable length.",
-      "Check ears, eyes and skin for unusual changes.",
-    ],
-  },
-  {
-    id: 4,
-    title: "Routine Health Check-ups",
-    category: "Health",
-    icon: Stethoscope,
-    description:
-      "Routine veterinary check-ups can help identify potential health concerns and support preventive care.",
-    tips: [
-      "Follow a suitable veterinary check-up schedule.",
-      "Keep vaccination and health records updated.",
-      "Discuss unusual behaviour or physical changes with a veterinarian.",
-    ],
-  },
-  {
-    id: 5,
-    title: "Dental Care",
-    category: "Hygiene",
-    icon: Heart,
-    description:
-      "Good dental care supports oral hygiene and helps reduce the risk of dental problems.",
-    tips: [
-      "Use dental products designed specifically for dogs.",
-      "Introduce tooth brushing gradually.",
-      "Ask a veterinarian about your dog's dental care needs.",
-    ],
-  },
-  {
-    id: 6,
-    title: "Vaccination Awareness",
-    category: "Preventive Care",
-    icon: ShieldCheck,
-    description:
-      "Vaccinations help protect dogs against certain infectious diseases. Requirements depend on individual circumstances.",
-    tips: [
-      "Follow the vaccination schedule recommended by your veterinarian.",
-      "Keep vaccination dates and records.",
-      "Ask your veterinarian about booster vaccinations.",
-    ],
-  },
-];
+import { db } from "../firebase";
+import {
+  collection,
+  getDocs,
+  query,
+  where,
+} from "firebase/firestore";
 
-const preventiveItems = [
-  {
-    title: "Vaccination Schedule",
-    description:
-      "Keep vaccinations up to date according to your veterinarian's recommendations.",
-    icon: ShieldCheck,
-  },
-  {
-    title: "Parasite Prevention",
-    description:
-      "Discuss suitable flea, tick and worm prevention with your veterinarian.",
-    icon: Heart,
-  },
-  {
-    title: "Healthy Diet",
-    description:
-      "Provide balanced meals and fresh drinking water every day.",
-    icon: Utensils,
-  },
-  {
-    title: "Regular Exercise",
-    description:
-      "Maintain an exercise routine appropriate for your dog's age and condition.",
-    icon: Dumbbell,
-  },
-];
+const iconMap = {
+  heart: Heart,
+  shield: ShieldCheck,
+  shieldcheck: ShieldCheck,
+  vaccination: ShieldCheck,
+  nutrition: Utensils,
+  food: Utensils,
+  exercise: Dumbbell,
+  grooming: Bath,
+  hygiene: Bath,
+  health: Stethoscope,
+  medical: Stethoscope,
+  dental: Heart,
+};
 
-const categories = [
-  "All",
-  "Health",
-  "Nutrition",
-  "Exercise",
-  "Hygiene",
-  "Preventive Care",
-];
+function getIcon(iconKey) {
+  const key = String(iconKey || "").toLowerCase();
+  return iconMap[key] || BookOpen;
+}
 
 function CareGuidance() {
   const [activeCategory, setActiveCategory] = useState("All");
   const [searchTerm, setSearchTerm] = useState("");
+  const [guidanceItems, setGuidanceItems] = useState([]);
+  const [preventiveItems, setPreventiveItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    async function loadGuidance() {
+      try {
+        const [healthSnapshot, preventiveSnapshot] = await Promise.all([
+          getDocs(
+            query(
+              collection(db, "healthGuides"),
+              where("isActive", "==", true)
+            )
+          ),
+          getDocs(
+            query(
+              collection(db, "preventiveCareGuides"),
+              where("isActive", "==", true)
+            )
+          ),
+        ]);
+
+        setGuidanceItems(
+          healthSnapshot.docs.map((item) => ({
+            id: item.id,
+            ...item.data(),
+          }))
+        );
+
+        setPreventiveItems(
+          preventiveSnapshot.docs.map((item) => ({
+            id: item.id,
+            ...item.data(),
+          }))
+        );
+      } catch (err) {
+        console.error("Care guidance loading error:", err);
+        setError("Unable to load care guidance. Please try again.");
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadGuidance();
+  }, []);
+
+  const categories = [
+    "All",
+    ...new Set(guidanceItems.map((item) => item.category).filter(Boolean)),
+  ];
 
   const filteredGuidance = useMemo(() => {
     return guidanceItems.filter((item) => {
       const matchesCategory =
         activeCategory === "All" || item.category === activeCategory;
 
-      const searchText =
-        `${item.title} ${item.description} ${item.category}`.toLowerCase();
+      const searchText = [
+        item.title,
+        item.description,
+        item.category,
+        ...(Array.isArray(item.keywords) ? item.keywords : []),
+      ].join(" ").toLowerCase();
 
-      return matchesCategory && searchText.includes(searchTerm.toLowerCase());
+      return matchesCategory && searchText.includes(searchTerm.trim().toLowerCase());
     });
-  }, [activeCategory, searchTerm]);
+  }, [guidanceItems, activeCategory, searchTerm]);
+
+  if (loading) {
+    return <div className="care-guidance-page"><p>Loading health guidance...</p></div>;
+  }
+
+  if (error) {
+    return <div className="care-guidance-page"><p role="alert">{error}</p></div>;
+  }
 
   return (
     <div className="care-guidance-page">
@@ -185,10 +158,10 @@ function CareGuidance() {
 
         <div className="preventive-grid">
           {preventiveItems.map((item) => {
-            const Icon = item.icon;
+            const Icon = getIcon(item.iconKey);
 
             return (
-              <div className="preventive-card" key={item.title}>
+              <div className="preventive-card" key={item.id}>
                 <div className="preventive-icon">
                   <Icon size={22} />
                 </div>
@@ -197,6 +170,9 @@ function CareGuidance() {
               </div>
             );
           })}
+          {preventiveItems.length === 0 && (
+            <p>No active preventive-care guidance is currently available.</p>
+          )}
         </div>
       </section>
 
@@ -206,9 +182,7 @@ function CareGuidance() {
             <h2>Explore Health Topics</h2>
             <p>Browse useful guidance for your dog's daily care.</p>
           </div>
-          <span className="guidance-count">
-            {filteredGuidance.length} topics
-          </span>
+          <span className="guidance-count">{filteredGuidance.length} topics</span>
         </div>
 
         <div className="guidance-search">
@@ -226,9 +200,7 @@ function CareGuidance() {
             <button
               key={category}
               type="button"
-              className={
-                activeCategory === category ? "active" : ""
-              }
+              className={activeCategory === category ? "active" : ""}
               onClick={() => setActiveCategory(category)}
             >
               {category}
@@ -239,7 +211,8 @@ function CareGuidance() {
         <div className="guidance-grid">
           {filteredGuidance.length > 0 ? (
             filteredGuidance.map((item) => {
-              const Icon = item.icon;
+              const Icon = getIcon(item.iconKey);
+              const tips = Array.isArray(item.tips) ? item.tips : [];
 
               return (
                 <article className="guidance-card" key={item.id}>
@@ -247,24 +220,22 @@ function CareGuidance() {
                     <div className="guidance-card-icon">
                       <Icon size={23} />
                     </div>
-                    <span className="guidance-category-label">
-                      {item.category}
-                    </span>
+                    <span className="guidance-category-label">{item.category}</span>
                   </div>
 
                   <h3>{item.title}</h3>
-                  <p className="guidance-description">
-                    {item.description}
-                  </p>
+                  <p className="guidance-description">{item.description}</p>
 
-                  <div className="guidance-tips">
-                    <h4>Helpful Tips</h4>
-                    <ul>
-                      {item.tips.map((tip, index) => (
-                        <li key={index}>{tip}</li>
-                      ))}
-                    </ul>
-                  </div>
+                  {tips.length > 0 && (
+                    <div className="guidance-tips">
+                      <h4>Helpful Tips</h4>
+                      <ul>
+                        {tips.map((tip, index) => (
+                          <li key={index}>{tip}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                 </article>
               );
             })
@@ -283,10 +254,9 @@ function CareGuidance() {
         <div>
           <h3>Important Health Notice</h3>
           <p>
-            This information is provided for general educational purposes
-            only. It does not replace professional veterinary advice,
-            diagnosis or treatment. If your dog shows unusual symptoms or
-            appears unwell, contact a qualified veterinarian.
+            This information is provided for general educational purposes only.
+            It does not replace professional veterinary advice, diagnosis or
+            treatment. Contact a qualified veterinarian about health concerns.
           </p>
         </div>
       </section>

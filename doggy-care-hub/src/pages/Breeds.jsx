@@ -1,5 +1,12 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { db } from "../firebase";
+
+import {
+  collection,
+  getDocs,
+} from "firebase/firestore";
+
 import {
   Search,
   PawPrint,
@@ -10,74 +17,91 @@ import {
   X,
 } from "lucide-react";
 
-const breeds = [
-  {
-    name: "Golden Retriever",
-    size: "Large",
-    temperament: "Friendly, intelligent, devoted",
-    lifespan: "10–12 years",
-    care: "Regular exercise, brushing, and companionship.",
-    emoji: "🐕",
-  },
-  {
-    name: "Shih Tzu",
-    size: "Small",
-    temperament: "Affectionate, playful, outgoing",
-    lifespan: "10–16 years",
-    care: "Frequent coat grooming, gentle exercise, and dental care.",
-    emoji: "🐩",
-  },
-  {
-    name: "Labrador Retriever",
-    size: "Large",
-    temperament: "Friendly, active, outgoing",
-    lifespan: "11–13 years",
-    care: "Daily exercise, weight management, and regular grooming.",
-    emoji: "🦮",
-  },
-  {
-    name: "German Shepherd",
-    size: "Large",
-    temperament: "Confident, loyal, intelligent",
-    lifespan: "9–13 years",
-    care: "Consistent exercise, training, and coat maintenance.",
-    emoji: "🐕‍🦺",
-  },
-  {
-    name: "Beagle",
-    size: "Medium",
-    temperament: "Curious, cheerful, friendly",
-    lifespan: "10–15 years",
-    care: "Daily walks, scent-based activities, and ear care.",
-    emoji: "🐶",
-  },
-  {
-    name: "Pomeranian",
-    size: "Small",
-    temperament: "Lively, curious, confident",
-    lifespan: "12–16 years",
-    care: "Regular brushing, dental care, and supervised exercise.",
-    emoji: "🐕",
-  },
-];
-
 const sizes = ["All", "Small", "Medium", "Large"];
 
 export default function Breeds() {
+  const [breeds, setBreeds] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
   const [search, setSearch] = useState("");
   const [selectedSize, setSelectedSize] = useState("All");
   const [selectedBreed, setSelectedBreed] = useState(null);
 
+  // Retrieve breed information from Firestore
+  useEffect(() => {
+    let active = true;
+
+    async function fetchBreeds() {
+      try {
+        setLoading(true);
+        setError("");
+
+        const snapshot = await getDocs(
+          collection(db, "breeds")
+        );
+
+        const breedList = snapshot.docs
+          .map((breedDoc) => ({
+            id: breedDoc.id,
+            ...breedDoc.data(),
+          }))
+          .filter(
+            (breed) =>
+              breed.isActive !== false &&
+              typeof breed.name === "string" &&
+              breed.name.trim() !== ""
+          )
+          .sort((a, b) =>
+            a.name.localeCompare(b.name)
+          );
+
+        if (active) {
+          setBreeds(breedList);
+        }
+      } catch (err) {
+        console.error("Error loading breeds:", err);
+
+        if (active) {
+          setError(
+            err.message || "Unable to load breed information."
+          );
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    fetchBreeds();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Search and filter breeds
   const filteredBreeds = breeds.filter((breed) => {
     const query = search.trim().toLowerCase();
 
-    const matchesSearch =
-      `${breed.name} ${breed.temperament} ${breed.care}`
-        .toLowerCase()
-        .includes(query);
+    const searchableText = [
+      breed.name,
+      breed.size,
+      breed.temperament,
+      breed.lifespan,
+      breed.care,
+      breed.description,
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+
+    const matchesSearch = searchableText.includes(query);
 
     const matchesSize =
-      selectedSize === "All" || breed.size === selectedSize;
+      selectedSize === "All" ||
+      breed.size === selectedSize;
 
     return matchesSearch && matchesSize;
   });
@@ -87,13 +111,33 @@ export default function Breeds() {
     setSelectedSize("All");
   }
 
+  if (loading) {
+    return (
+      <main className="breeds-page">
+        <p>Loading breed information...</p>
+      </main>
+    );
+  }
+
+  if (error) {
+    return (
+      <main className="breeds-page">
+        <p role="alert">{error}</p>
+      </main>
+    );
+  }
+
   return (
     <main className="breeds-page">
       {/* Page heading */}
       <header className="breeds-heading">
         <div>
-          <span className="breeds-eyebrow">EXPLORE AND LEARN</span>
+          <span className="breeds-eyebrow">
+            EXPLORE AND LEARN
+          </span>
+
           <h1>Dog Breeds</h1>
+
           <p>
             Discover breed characteristics, expected lifespans,
             and everyday care essentials.
@@ -102,92 +146,103 @@ export default function Breeds() {
 
         <div className="breeds-total">
           <PawPrint size={19} />
+
           <div>
             <strong>{breeds.length}</strong>
-            <span>Sample breeds</span>
+            <span>Available breeds</span>
           </div>
         </div>
       </header>
 
       {/* Search and filters */}
-      <section className="breeds-filter-panel">
-        <div className="breeds-search">
-          <Search size={17} />
-          <input
-            type="search"
-            aria-label="Search dog breeds"
-            placeholder="Search by breed, temperament, or care..."
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
+      {breeds.length > 0 && (
+        <section className="breeds-filter-panel">
+          <div className="breeds-search">
+            <Search size={17} />
 
-          {search && (
+            <input
+              type="search"
+              aria-label="Search dog breeds"
+              placeholder="Search by breed, temperament, or care..."
+              value={search}
+              onChange={(event) =>
+                setSearch(event.target.value)
+              }
+            />
+
+            {search && (
+              <button
+                type="button"
+                className="breeds-clear-search"
+                onClick={() => setSearch("")}
+                aria-label="Clear search"
+              >
+                <X size={15} />
+              </button>
+            )}
+          </div>
+
+          <div className="breeds-size-filter">
+            <span className="breeds-filter-label">
+              <Ruler size={15} />
+              Size
+            </span>
+
+            <div className="breeds-filter-options">
+              {sizes.map((size) => (
+                <button
+                  type="button"
+                  key={size}
+                  className={`breeds-filter-button ${
+                    selectedSize === size ? "selected" : ""
+                  }`}
+                  onClick={() => setSelectedSize(size)}
+                  aria-pressed={selectedSize === size}
+                >
+                  {size}
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Results heading */}
+      {breeds.length > 0 && (
+        <div className="breeds-results-heading">
+          <div>
+            <h2>Browse Breeds</h2>
+
+            <p>
+              Showing {filteredBreeds.length} of {breeds.length} breeds
+            </p>
+          </div>
+
+          {(search || selectedSize !== "All") && (
             <button
               type="button"
-              className="breeds-clear-search"
-              onClick={() => setSearch("")}
-              aria-label="Clear search"
+              className="breeds-reset-button"
+              onClick={clearFilters}
             >
-              <X size={15} />
+              <X size={14} />
+              Clear filters
             </button>
           )}
         </div>
-
-        <div className="breeds-size-filter">
-          <span className="breeds-filter-label">
-            <Ruler size={15} />
-            Size
-          </span>
-
-          <div className="breeds-filter-options">
-            {sizes.map((size) => (
-              <button
-                type="button"
-                key={size}
-                className={`breeds-filter-button ${
-                  selectedSize === size ? "selected" : ""
-                }`}
-                onClick={() => setSelectedSize(size)}
-                aria-pressed={selectedSize === size}
-              >
-                {size}
-              </button>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Results heading */}
-      <div className="breeds-results-heading">
-        <div>
-          <h2>Browse Breeds</h2>
-          <p>
-            Showing {filteredBreeds.length} of {breeds.length} breeds
-          </p>
-        </div>
-
-        {(search || selectedSize !== "All") && (
-          <button
-            type="button"
-            className="breeds-reset-button"
-            onClick={clearFilters}
-          >
-            <X size={14} />
-            Clear filters
-          </button>
-        )}
-      </div>
+      )}
 
       {/* Breed cards */}
       {filteredBreeds.length > 0 ? (
         <section className="breed-grid">
           {filteredBreeds.map((breed) => (
-            <article className="breed-card" key={breed.name}>
+            <article className="breed-card" key={breed.id}>
               <div className="breed-art">
-                <span className="breed-emoji">{breed.emoji}</span>
+                <span className="breed-emoji">
+                  {breed.emoji || "🐶"}
+                </span>
 
                 <span className="breed-size-badge">
-                  {breed.size}
+                  {breed.size || "Size not provided"}
                 </span>
               </div>
 
@@ -195,8 +250,9 @@ export default function Breeds() {
                 <div className="breed-card-title">
                   <div>
                     <h3>{breed.name}</h3>
+
                     <p className="breed-temperament">
-                      {breed.temperament}
+                      {breed.temperament || "Not provided"}
                     </p>
                   </div>
 
@@ -207,8 +263,12 @@ export default function Breeds() {
 
                 <div className="breed-lifespan">
                   <Clock size={16} />
+
                   <span>Expected lifespan</span>
-                  <strong>{breed.lifespan}</strong>
+
+                  <strong>
+                    {breed.lifespan || "Not provided"}
+                  </strong>
                 </div>
 
                 <div className="breed-care">
@@ -216,7 +276,12 @@ export default function Breeds() {
                     <Heart size={15} />
                     Care essentials
                   </h4>
-                  <p>{breed.care}</p>
+
+                  <p>
+                    {breed.care ||
+                      breed.description ||
+                      "Care information is not available yet."}
+                  </p>
                 </div>
 
                 <button
@@ -231,15 +296,30 @@ export default function Breeds() {
             </article>
           ))}
         </section>
+      ) : breeds.length === 0 ? (
+        <section className="breeds-empty-state">
+          <div className="breeds-empty-icon">
+            <PawPrint size={27} />
+          </div>
+
+          <h2>No breed information available</h2>
+
+          <p>
+            Breed information has not been added to the database yet.
+          </p>
+        </section>
       ) : (
         <section className="breeds-empty-state">
           <div className="breeds-empty-icon">
             <Search size={27} />
           </div>
+
           <h2>No breeds found</h2>
+
           <p>
             Try another search term or choose a different size.
           </p>
+
           <button
             type="button"
             className="breeds-reset-button"
@@ -273,22 +353,30 @@ export default function Breeds() {
             </button>
 
             <div className="breed-modal-art">
-              <span>{selectedBreed.emoji}</span>
+              <span>{selectedBreed.emoji || "🐶"}</span>
             </div>
 
             <span className="breeds-eyebrow">
               BREED INFORMATION
             </span>
-            <h2 id="breed-modal-title">{selectedBreed.name}</h2>
+
+            <h2 id="breed-modal-title">
+              {selectedBreed.name}
+            </h2>
 
             <div className="breed-modal-facts">
               <div>
                 <span>Size</span>
-                <strong>{selectedBreed.size}</strong>
+                <strong>
+                  {selectedBreed.size || "Not provided"}
+                </strong>
               </div>
+
               <div>
                 <span>Expected lifespan</span>
-                <strong>{selectedBreed.lifespan}</strong>
+                <strong>
+                  {selectedBreed.lifespan || "Not provided"}
+                </strong>
               </div>
             </div>
 
@@ -297,7 +385,10 @@ export default function Breeds() {
                 <Sparkles size={16} />
                 Temperament
               </h3>
-              <p>{selectedBreed.temperament}</p>
+
+              <p>
+                {selectedBreed.temperament || "Not provided"}
+              </p>
             </div>
 
             <div className="breed-modal-section">
@@ -305,7 +396,12 @@ export default function Breeds() {
                 <Heart size={16} />
                 Everyday care
               </h3>
-              <p>{selectedBreed.care}</p>
+
+              <p>
+                {selectedBreed.care ||
+                  selectedBreed.description ||
+                  "Care information is not available yet."}
+              </p>
             </div>
 
             <p className="breed-modal-note">
@@ -324,11 +420,6 @@ export default function Breeds() {
           </section>
         </div>
       )}
-
-      <p className="breeds-demo-notice">
-        Sample breed information for the frontend demo. Breed
-        profiles can be expanded and reviewed before release.
-      </p>
     </main>
   );
 }
