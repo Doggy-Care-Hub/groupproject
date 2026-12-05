@@ -1,5 +1,7 @@
 
-import { NavLink, Outlet, useLocation, Link } from "react-router-dom";
+import { NavLink, Outlet, useLocation, Link, useNavigate } from "react-router-dom";
+import { signOut } from "firebase/auth";
+import { auth } from "../firebase";
 import {
   LayoutDashboard,
   Dog,
@@ -25,6 +27,17 @@ const workspaceLinks = [
 
 export default function WorkspaceLayout() {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+
+  async function handleLogout() {
+    try {
+      await signOut(auth);
+      navigate("/login", { replace: true });
+    } catch (error) {
+      console.error("Logout error:", error);
+    }
+  }
+
 
   const currentLink = workspaceLinks.find((item) =>
     item.end
@@ -80,12 +93,13 @@ export default function WorkspaceLayout() {
             <span>Settings</span>
           </NavLink>
 
-          <Link className="sidebar-link" to="/">
-            <span className="sidebar-icon">
-              <LogOut size={18} />
-            </span>
-            <span>Back to Home</span>
-          </Link>
+          <button type="button" className="sidebar-link" onClick={handleLogout}
+>
+  <span className="sidebar-icon">
+    <LogOut size={18} />
+  </span>
+  <span>Logout</span>
+</button>
 
           <div className="sidebar-help">
             <span className="sidebar-help-icon">

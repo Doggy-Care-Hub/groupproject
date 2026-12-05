@@ -2,28 +2,101 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { PawPrint, Eye, EyeOff, Heart } from "lucide-react";
+import {
+  createUserWithEmailAndPassword,
+  updateProfile
+} from "firebase/auth";
+
+import {
+  doc,
+  setDoc,
+  serverTimestamp
+} from "firebase/firestore";
+
+import { auth, db } from "../firebase";
 
 export default function Register() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  function handleSubmit(event) {
-    event.preventDefault();
+  
 
-    const formData = new FormData(event.currentTarget);
-    const password = formData.get("password");
-    const confirmPassword = formData.get("confirmPassword");
+async function handleSubmit(event) {
+  event.preventDefault();
 
-    if (password !== confirmPassword) {
-      setMessage("Passwords do not match. Please check both fields.");
-      return;
+  const form = event.currentTarget;
+  const formData = new FormData(form);
+
+  const fullName = formData.get("fullName").trim();
+  const email = formData.get("email").trim();
+  const phone = formData.get("phone").trim();
+  const password = formData.get("password");
+  const confirmPassword = formData.get("confirmPassword");
+
+  if (password !== confirmPassword) {
+    setMessage("Passwords do not match.");
+    return;
+  }
+
+  setLoading(true);
+  setMessage("");
+
+  let accountCreated = false;
+
+  try {
+    // 1. Create Firebase Authentication account
+    const userCredential = await createUserWithEmailAndPassword(
+      auth,
+      email,
+      password
+    );
+
+    accountCreated = true;
+
+    // 2. Update user's display name
+    await updateProfile(userCredential.user, {
+      displayName: fullName
+    });
+
+    // 3. Save user details in Firestore
+    await setDoc(doc(db, "users", userCredential.user.uid), {
+      uid: userCredential.user.uid,
+      fullName: fullName,
+      email: email,
+      phone: phone,
+      role: "user",
+      createdAt: serverTimestamp()
+    });
+
+    setMessage("Account created successfully! You can now log in.");
+
+    form.reset();
+
+  } catch (error) {
+    console.error("Registration error:", error);
+
+    if (accountCreated) {
+      setMessage(
+  "Your Authentication account was created, but saving your profile failed. Please contact the administrator."
+);
+    } else if (error.code === "auth/email-already-in-use") {
+      setMessage("This email is already registered.");
+    } else if (error.code === "auth/weak-password") {
+      setMessage("Password must contain at least 6 characters.");
+    } else if (error.code === "auth/invalid-email") {
+      setMessage("Please enter a valid email address.");
+    } else {
+      setMessage(error.message);
     }
 
-    setMessage(
-      "Your form is valid. Account creation will be enabled after Firebase Authentication is connected."
-    );
+  } finally {
+    setLoading(false);
   }
+}
+
+
 
   return (
     <main className="auth-screen">
@@ -181,12 +254,16 @@ export default function Register() {
                 </p>
               )}
 
-              <button className="button auth-modern-submit" type="submit">
-                Create Account
+              <button
+                  className="button auth-modern-submit"
+                  type="submit"
+                  disabled={loading}
+                 >
+                 {loading ? "Creating Account..." : "Create Account"}
               </button>
 
               <p className="auth-terms-note">
-                Your account will be created when backend authentication is connected.
+                Your account is securely managed with Firebase Authentication.
               </p>
             </form>
 
