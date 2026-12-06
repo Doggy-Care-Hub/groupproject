@@ -1,5 +1,4 @@
-
-import React, { useState } from "react";
+﻿import React, { useRef, useState } from "react";
 import {
   Bot,
   Send,
@@ -10,6 +9,11 @@ import {
   ShieldAlert,
 } from "lucide-react";
 
+import {
+  createDogCareChat,
+  sendDogCareMessage,
+} from "../services/aiService";
+
 const quickQuestions = [
   "What should I feed my dog?",
   "How often should I groom my dog?",
@@ -17,119 +21,132 @@ const quickQuestions = [
   "How can I maintain my dog's dental health?",
 ];
 
-const getSampleResponse = (message) => {
-  const question = message.toLowerCase();
-
-  if (
-    question.includes("food") ||
-    question.includes("feed") ||
-    question.includes("nutrition") ||
-    question.includes("eat")
-  ) {
-    return "A balanced diet is important for your dog's health. Choose food suitable for your dog's age, size and activity level. Make sure fresh drinking water is always available. Avoid foods that are unsafe for dogs, and consult a veterinarian if you need a diet plan for a specific health condition.";
-  }
-
-  if (
-    question.includes("groom") ||
-    question.includes("bath") ||
-    question.includes("fur") ||
-    question.includes("coat")
-  ) {
-    return "Regular grooming helps keep your dog's coat and skin healthy. Brush your dog's coat according to its type, check the ears and nails regularly, and bathe your dog when necessary using dog-safe products. Grooming frequency can vary depending on the breed and coat.";
-  }
-
-  if (
-    question.includes("exercise") ||
-    question.includes("walk") ||
-    question.includes("play")
-  ) {
-    return "Dogs need regular physical activity and mental stimulation. Daily walks, interactive play and suitable activities can help maintain their well-being. The amount of exercise depends on your dog's age, breed, fitness and health.";
-  }
-
-  if (
-    question.includes("dental") ||
-    question.includes("teeth") ||
-    question.includes("tooth")
-  ) {
-    return "Dental care is an important part of everyday dog care. Use a toothbrush and toothpaste made specifically for dogs, introduce brushing gradually, and arrange routine dental checks with your veterinarian.";
-  }
-
-  if (
-    question.includes("vaccin") ||
-    question.includes("vaccine")
-  ) {
-    return "Vaccinations help protect dogs against certain infectious diseases. Keep your dog's vaccination records updated and follow a schedule recommended by your veterinarian. The appropriate schedule depends on your dog's age, health and circumstances.";
-  }
-
-  if (
-    question.includes("tick") ||
-    question.includes("flea") ||
-    question.includes("worm") ||
-    question.includes("parasite")
-  ) {
-    return "Parasite prevention is an important part of preventive dog care. Check your dog's coat and skin regularly, maintain a clean living environment, and ask your veterinarian about suitable flea, tick and worm prevention products.";
-  }
-
-  if (
-    question.includes("sick") ||
-    question.includes("pain") ||
-    question.includes("vomit") ||
-    question.includes("emergency") ||
-    question.includes("symptom")
-  ) {
-    return "I'm sorry your dog may not be feeling well. I can provide general educational information, but I cannot diagnose illnesses or recommend treatment. Please contact a qualified veterinarian promptly. If your dog is having difficulty breathing, collapsing, having seizures or showing another severe symptom, seek emergency veterinary care.";
-  }
-
-  return "That's a good question about dog care! I can help with general information about nutrition, grooming, exercise, hygiene, vaccinations and preventive care. Could you provide a little more detail about what you'd like to know?";
+const welcomeMessage = {
+  id: "welcome",
+  sender: "assistant",
+  text: "Hello! I'm your Doggy Care AI Assistant.\n\nYou can ask me questions about your dog's nutrition, grooming, exercise, breed information and preventive care. How can I help you today?",
 };
 
+function getFriendlyError(error) {
+  const message = String(error?.message || "").toLowerCase();
+
+  if (
+    message.includes("app check") ||
+    message.includes("attestation") ||
+    message.includes("403") ||
+    message.includes("permission_denied")
+  ) {
+    return "I couldn't access the AI service because Firebase App Check verification failed. Please check the App Check setup and registered debug token.";
+  }
+
+  if (
+    message.includes("429") ||
+    message.includes("quota") ||
+    message.includes("resource_exhausted")
+  ) {
+    return "The AI service has reached its current usage limit. Please try again later.";
+  }
+
+  if (message.includes("404") || message.includes("not found")) {
+    return "The selected AI model or service is currently unavailable. Please check the Firebase AI Logic configuration.";
+  }
+
+  if (
+    message.includes("network") ||
+    message.includes("fetch") ||
+    message.includes("offline")
+  ) {
+    return "Unable to connect to the AI service. Please check your internet connection and try again.";
+  }
+
+  return "Sorry, I couldn't generate a response. Please try again.";
+}
+
 function Assistant() {
-  const [messages, setMessages] = useState([
-    {
-      id: 1,
-      sender: "assistant",
-      text: "Hello! I'm your Doggy Care Assistant. 🐾\n\nYou can ask me general questions about your dog's daily care, nutrition, grooming, exercise and preventive care. How can I help you today?",
-    },
-  ]);
+  const chatRef = useRef(null);
 
+  if (!chatRef.current) {
+    chatRef.current = createDogCareChat();
+  }
+
+  const [messages, setMessages] = useState([welcomeMessage]);
   const [input, setInput] = useState("");
+  const [isSending, setIsSending] = useState(false);
 
-  const handleSend = (text = input) => {
+  async function handleSend(text = input) {
     const question = text.trim();
 
-    if (!question) return;
+    if (!question || isSending) return;
 
-    const userMessage = {
-      id: Date.now(),
-      sender: "user",
-      text: question,
-    };
-
-    const assistantMessage = {
-      id: Date.now() + 1,
-      sender: "assistant",
-      text: getSampleResponse(question),
-    };
+    const userMessageId = `user-${Date.now()}`;
+    const assistantMessageId = `assistant-${Date.now() + 1}`;
 
     setMessages((previous) => [
       ...previous,
-      userMessage,
-      assistantMessage,
+      {
+        id: userMessageId,
+        sender: "user",
+        text: question,
+      },
+      {
+        id: assistantMessageId,
+        sender: "assistant",
+        text: "Thinking...",
+        loading: true,
+      },
     ]);
 
     setInput("");
-  };
+    setIsSending(true);
 
-  const handleNewChat = () => {
+    try {
+      const response = await sendDogCareMessage(
+        chatRef.current,
+        question
+      );
+
+      setMessages((previous) =>
+        previous.map((message) =>
+          message.id === assistantMessageId
+            ? {
+                ...message,
+                text: response,
+                loading: false,
+              }
+            : message
+        )
+      );
+    } catch (error) {
+      console.error("Doggy Care AI error:", error);
+
+      setMessages((previous) =>
+        previous.map((message) =>
+          message.id === assistantMessageId
+            ? {
+                ...message,
+                text: getFriendlyError(error),
+                loading: false,
+              }
+            : message
+        )
+      );
+    } finally {
+      setIsSending(false);
+    }
+  }
+
+  function handleNewChat() {
+    if (isSending) return;
+
+    chatRef.current = createDogCareChat();
     setMessages([
       {
-        id: Date.now(),
-        sender: "assistant",
-        text: "Hello again! 🐾 What would you like to know about your dog's care?",
+        ...welcomeMessage,
+        id: `welcome-${Date.now()}`,
       },
     ]);
     setInput("");
-  };
+  }
 
   return (
     <div className="assistant-page">
@@ -148,6 +165,7 @@ function Assistant() {
           className="assistant-new-chat"
           type="button"
           onClick={handleNewChat}
+          disabled={isSending}
         >
           <Plus size={17} />
           New Chat
@@ -160,11 +178,12 @@ function Assistant() {
             <div className="assistant-avatar">
               <Bot size={23} />
             </div>
+
             <div>
-              <h3>Doggy Care Assistant</h3>
+              <h3>Doggy Care AI Assistant</h3>
               <span>
                 <span className="assistant-status-dot"></span>
-                Demo assistant
+                AI Assistant
               </span>
             </div>
           </div>
@@ -175,7 +194,12 @@ function Assistant() {
           </span>
         </div>
 
-        <div className="assistant-messages">
+        <div
+          className="assistant-messages"
+          role="log"
+          aria-live="polite"
+          aria-label="Chat messages"
+        >
           {messages.map((message) => (
             <div
               key={message.id}
@@ -210,11 +234,13 @@ function Assistant() {
 
         <div className="assistant-quick-questions">
           <p>Suggested questions</p>
+
           <div className="assistant-suggestions">
             {quickQuestions.map((question) => (
               <button
                 type="button"
                 key={question}
+                disabled={isSending}
                 onClick={() => handleSend(question)}
               >
                 {question}
@@ -236,11 +262,13 @@ function Assistant() {
             onChange={(event) => setInput(event.target.value)}
             placeholder="Ask a question about dog care..."
             aria-label="Type your dog care question"
+            disabled={isSending}
+            maxLength={2000}
           />
 
           <button
             type="submit"
-            disabled={!input.trim()}
+            disabled={!input.trim() || isSending}
             aria-label="Send message"
           >
             <Send size={19} />
@@ -248,7 +276,9 @@ function Assistant() {
         </form>
 
         <div className="assistant-input-note">
-          Press Enter to send your message.
+          {isSending
+            ? "AI is preparing your answer..."
+            : "Press Enter to send your message."}
         </div>
       </div>
 
@@ -257,10 +287,11 @@ function Assistant() {
         <div>
           <h3>Important Notice</h3>
           <p>
-            This is a frontend demonstration using sample responses.
-            It does not provide veterinary diagnosis, prescriptions or
-            treatment. Always consult a qualified veterinarian for
-            medical concerns. For emergencies, seek immediate veterinary care.
+            AI-generated responses provide general educational
+            information only. They do not provide veterinary diagnosis,
+            prescriptions or treatment. Always consult a qualified
+            veterinarian for medical concerns. For emergencies, seek
+            immediate veterinary care.
           </p>
         </div>
       </div>
