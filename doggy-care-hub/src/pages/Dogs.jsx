@@ -1,5 +1,16 @@
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { auth, db } from "../firebase";
+
+import {
+  collection,
+  getDocs,
+  addDoc,
+  doc,
+  updateDoc,
+  deleteDoc,
+  serverTimestamp
+} from "firebase/firestore";
 import {
   Plus,
   Search,
@@ -13,26 +24,8 @@ import {
   VenusAndMars,
 } from "lucide-react";
 
-const initialDogs = [
-  {
-    id: 1,
-    name: "Buddy",
-    breed: "Golden Retriever",
-    age: "2 years",
-    gender: "Male",
-    weight: "28 kg",
-    emoji: "🐕",
-  },
-  {
-    id: 2,
-    name: "Luna",
-    breed: "Shih Tzu",
-    age: "8 months",
-    gender: "Female",
-    weight: "5 kg",
-    emoji: "🐩",
-  },
-];
+
+
 
 const emptyForm = {
   name: "",
@@ -43,11 +36,54 @@ const emptyForm = {
 };
 
 export default function Dogs() {
-  const [dogs, setDogs] = useState(initialDogs);
+  const [dogs, setDogs] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [editingDogId, setEditingDogId] = useState(null);
   const [form, setForm] = useState(emptyForm);
+
+
+useEffect(() => {
+  async function fetchDogs() {
+    try {
+      setLoading(true);
+      setError("");
+
+      const currentUser = auth.currentUser;
+
+      if (!currentUser) {
+        setError("Please log in to view your dogs.");
+        return;
+      }
+
+      const dogsCollection = collection(
+        db,
+        "users",
+        currentUser.uid,
+        "dogs"
+      );
+
+      const snapshot = await getDocs(dogsCollection);
+
+      const dogsList = snapshot.docs.map((dogDoc) => ({
+        id: dogDoc.id,
+        ...dogDoc.data(),
+      }));
+
+      setDogs(dogsList);
+    } catch (err) {
+      console.error("Error loading dogs:", err);
+      setError("Unable to load dog profiles.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  fetchDogs();
+}, []);
+
 
   const filteredDogs = dogs.filter((dog) =>
     `${dog.name} ${dog.breed}`
@@ -80,8 +116,16 @@ export default function Dogs() {
     setForm(emptyForm);
   }
 
-  function handleSubmit(event) {
-    event.preventDefault();
+  async function handleSubmit(event) {
+  event.preventDefault();
+
+  try {
+    const currentUser = auth.currentUser;
+
+    if (!currentUser) {
+      alert("Please log in first.");
+      return;
+    }
 
     const cleanedDog = {
       name: form.name.trim(),
@@ -94,7 +138,28 @@ export default function Dogs() {
         : "🐶",
     };
 
-    if (editingDogId !== null) {
+    const dogsCollection = collection(
+      db,
+      "users",
+      currentUser.uid,
+      "dogs"
+    );
+
+    if (editingDogId) {
+      // Update existing dog
+      const dogRef = doc(
+        db,
+        "users",
+        currentUser.uid,
+        "dogs",
+        editingDogId
+      );
+
+      await updateDoc(dogRef, {
+        ...cleanedDog,
+        updatedAt: serverTimestamp(),
+      });
+
       setDogs((currentDogs) =>
         currentDogs.map((dog) =>
           dog.id === editingDogId
@@ -102,27 +167,74 @@ export default function Dogs() {
             : dog
         )
       );
+
+      alert("Dog profile updated successfully!");
     } else {
+      // Add new dog
+      const docRef = await addDoc(dogsCollection, {
+        ...cleanedDog,
+        createdAt: serverTimestamp(),
+      });
+
       setDogs((currentDogs) => [
         ...currentDogs,
-        { ...cleanedDog, id: Date.now() },
+        { ...cleanedDog, id: docRef.id },
       ]);
+
+      alert("Dog profile added successfully!");
     }
 
     closeForm();
+  } catch (err) {
+    console.error("Error saving dog:", err);
+    alert("Unable to save dog profile. Please try again.");
   }
+}
 
-  function handleDelete(dog) {
-    const confirmed = window.confirm(
-      `Are you sure you want to delete ${dog.name}'s profile?`
+  async function handleDelete(dog) {
+  const confirmed = window.confirm(
+    `Are you sure you want to delete ${dog.name}'s profile?`
+  );
+
+  if (!confirmed) return;
+
+  try {
+    const currentUser = auth.currentUser;
+
+    if (!currentUser) {
+      alert("Please log in first.");
+      return;
+    }
+
+    const dogRef = doc(
+      db,
+      "users",
+      currentUser.uid,
+      "dogs",
+      dog.id
     );
 
-    if (!confirmed) return;
+    await deleteDoc(dogRef);
 
     setDogs((currentDogs) =>
       currentDogs.filter((item) => item.id !== dog.id)
     );
+
+    alert("Dog profile deleted successfully!");
+  } catch (err) {
+    console.error("Error deleting dog:", err);
+    alert("Unable to delete dog profile.");
   }
+}
+
+if (loading) {
+  return <p>Loading dog profiles...</p>;
+}
+
+if (error) {
+  return <p>{error}</p>;
+}
+
 
   return (
     <main className="dogs-page">
@@ -411,11 +523,7 @@ export default function Dogs() {
         </section>
       )}
 
-      <p className="dogs-demo-notice">
-        Demo mode: profile changes are stored temporarily in this page.
-        They will reset when you refresh. Firestore integration will be
-        needed to save profiles permanently.
-      </p>
+      
     </main>
   );
 }

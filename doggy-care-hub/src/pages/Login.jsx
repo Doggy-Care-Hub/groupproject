@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { PawPrint, Eye, EyeOff, Heart } from "lucide-react";
 import { signInWithEmailAndPassword, sendPasswordResetEmail } from "firebase/auth";
 import { auth } from "../firebase";
@@ -11,6 +11,7 @@ export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const navigate = useNavigate();
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -20,7 +21,7 @@ export default function Login() {
     try {
      await signInWithEmailAndPassword(auth, email, password);
 
-     setMessage("Login successful!");
+     navigate("/dashboard", { replace: true });
 
   } catch (error) {
     console.error("Login error:", error);
@@ -156,8 +157,7 @@ export default function Login() {
               </div>
 
               <button className="button auth-modern-submit" type="submit" disabled={loading}>
-                {loading ? "Logging in..." : "Log in"}
-                Log in
+                 {loading ? "Logging in..." : "Log in"}
               </button>
 
               {message && (

@@ -33,6 +33,9 @@ import Profile from "./pages/Profile.jsx";
 // User Layout
 import WorkspaceLayout from "./components/WorkspaceLayout.jsx";
 
+// Authentication
+import RequireAuth from "./components/RequireAuth.jsx";
+
 // =====================================
 // ADMIN PAGES AND COMPONENTS
 // =====================================
@@ -56,7 +59,6 @@ import AdminLayout from "./admin/components/AdminLayout.jsx";
 // =====================================
 
 import "./index.css";
-
 
 // =====================================
 // PUBLIC NAVIGATION
@@ -99,7 +101,6 @@ function PublicNavigation() {
   );
 }
 
-
 // =====================================
 // PUBLIC FOOTER
 // =====================================
@@ -129,7 +130,6 @@ function PublicFooter() {
 
         </div>
 
-
         {/* Explore Section */}
 
         <div className="footer-links-section">
@@ -143,14 +143,11 @@ function PublicFooter() {
 
         </div>
 
-
         {/* Dog Care Section */}
 
         <div className="footer-links-section">
 
           <h3>Your Dog's Care</h3>
-
-          {/* These links direct visitors to User Login */}
 
           <Link to="/login">My Dogs</Link>
           <Link to="/login">Dog Breeds</Link>
@@ -158,7 +155,6 @@ function PublicFooter() {
           <Link to="/login">Dashboard</Link>
 
         </div>
-
 
         {/* Purpose Section */}
 
@@ -179,7 +175,6 @@ function PublicFooter() {
 
       </div>
 
-
       {/* Footer Bottom */}
 
       <div className="footer-bottom">
@@ -198,7 +193,6 @@ function PublicFooter() {
   );
 }
 
-
 // =====================================
 // APP CONTENT
 // =====================================
@@ -206,7 +200,6 @@ function PublicFooter() {
 function AppContent() {
 
   const { pathname } = useLocation();
-
 
   // User Workspace Paths
 
@@ -223,7 +216,6 @@ function AppContent() {
     "/profile",
   ];
 
-
   // Check whether current page is a User Workspace page
 
   const isWorkspace = workspacePaths.some(
@@ -231,16 +223,13 @@ function AppContent() {
       pathname === path || pathname.startsWith(`${path}/`)
   );
 
-
   // Check whether current page is an Admin page
 
   const isAdmin = pathname.startsWith("/admin");
 
-
   // Show Public Layout only on Public pages
 
   const showPublicLayout = !isWorkspace && !isAdmin;
-
 
   return (
     <>
@@ -249,100 +238,73 @@ function AppContent() {
 
       {showPublicLayout && <PublicNavigation />}
 
-
       <Routes>
-
 
         {/* =====================================
             PUBLIC PAGES
         ===================================== */}
 
-        <Route
-          path="/"
-          element={<Home />}
-        />
+        <Route path="/" element={<Home />} />
 
-        <Route
-          path="/login"
-          element={<Login />}
-        />
+        <Route path="/login" element={<Login />} />
 
-        <Route
-          path="/register"
-          element={<Register />}
-        />
-
+        <Route path="/register" element={<Register />} />
 
         {/* =====================================
-            USER WORKSPACE PAGES
+            PROTECTED USER WORKSPACE PAGES
         ===================================== */}
 
-        <Route element={<WorkspaceLayout />}>
+        <Route element={<RequireAuth />}>
 
-          <Route
-            path="/dashboard"
-            element={<Dashboard />}
-          />
+          <Route element={<WorkspaceLayout />}>
 
-          <Route
-            path="/dogs"
-            element={<Dogs />}
-          />
+            <Route path="/dashboard" element={<Dashboard />} />
 
-          <Route
-            path="/breeds"
-            element={<Breeds />}
-          />
+            <Route path="/dogs" element={<Dogs />} />
 
-          <Route
-            path="/vaccinations"
-            element={<Vaccinations />}
-          />
+            <Route path="/breeds" element={<Breeds />} />
 
-          <Route
-            path="/reminders"
-            element={<Reminders />}
-          />
+            <Route path="/vaccinations" element={<Vaccinations />} />
 
-          <Route
-            path="/nutrition"
-            element={<Nutrition />}
-          />
+            <Route path="/reminders" element={<Reminders />} />
 
-          <Route
-            path="/health-history"
-            element={<HealthHistory />}
-          />
+            <Route path="/nutrition" element={<Nutrition />} />
 
-          <Route
-            path="/care-guidance"
-            element={<CareGuidance />}
-          />
+            <Route
+              path="/health-history"
+              element={<HealthHistory />}
+            />
 
-          <Route
-            path="/assistant"
-            element={<Assistant />}
-          />
+            <Route
+              path="/care-guidance"
+              element={<CareGuidance />}
+            />
 
-          <Route
-            path="/profile"
-            element={<Profile />}
-          />
+            <Route path="/assistant" element={<Assistant />} />
+
+            <Route path="/profile" element={<Profile />} />
+
+          </Route>
 
         </Route>
-
 
         {/* =====================================
             ADMIN PAGES
         ===================================== */}
 
-        {/* Admin Login - Standalone Page */}
+        {/* Admin Login and Registration */}
 
-        <Route path="/admin/login" element={<AdminLogin />} />
-<Route path="/admin/register" element={<AdminRegister />} />
+        <Route
+          path="/admin/login"
+          element={<AdminLogin />}
+        />
 
+        <Route
+          path="/admin/register"
+          element={<AdminRegister />}
+        />
 
-        {/* Admin Pages - With Admin Layout */}
+        {/* Admin Pages with Admin Layout */}
 
         <Route element={<AdminLayout />}>
 
@@ -388,7 +350,6 @@ function AppContent() {
 
         </Route>
 
-
         {/* =====================================
             PAGE NOT FOUND
         ===================================== */}
@@ -419,9 +380,7 @@ function AppContent() {
           }
         />
 
-
       </Routes>
-
 
       {/* PUBLIC FOOTER */}
 
@@ -430,7 +389,6 @@ function AppContent() {
     </>
   );
 }
-
 
 // =====================================
 // MAIN APP
