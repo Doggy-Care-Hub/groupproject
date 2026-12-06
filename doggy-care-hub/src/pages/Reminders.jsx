@@ -1,5 +1,4 @@
-
-import { useState } from "react";
+﻿import { useEffect, useMemo, useState } from "react";
 import {
   Bell,
   Plus,
@@ -8,40 +7,24 @@ import {
   CheckCircle2,
   Trash2,
   PawPrint,
+  Pencil,
+  X,
 } from "lucide-react";
-
-const initialReminders = [
-  {
-    id: 1,
-    dog: "Buddy",
-    title: "Rabies vaccination",
-    date: "2026-11-10",
-    time: "09:00",
-    type: "Vaccination",
-    completed: false,
-  },
-  {
-    id: 2,
-    dog: "Luna",
-    title: "Routine health check",
-    date: "2026-11-12",
-    time: "10:30",
-    type: "Health Check",
-    completed: false,
-  },
-  {
-    id: 3,
-    dog: "Buddy",
-    title: "Monthly grooming",
-    date: "2026-11-15",
-    time: "14:00",
-    type: "Grooming",
-    completed: true,
-  },
-];
+import { auth, db } from "../firebase";
+import {
+  collection,
+  getDocs,
+  query,
+  where,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  doc,
+  serverTimestamp,
+} from "firebase/firestore";
 
 const emptyForm = {
-  dog: "Buddy",
+  dogId: "",
   title: "",
   date: "",
   time: "09:00",
@@ -58,82 +41,247 @@ function formatDate(value) {
   });
 }
 
+function getToday() {
+  const now = new Date();
+  return [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, "0"),
+    String(now.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+
 export default function Reminders() {
-  const [reminders, setReminders] = useState(initialReminders);
+  const [dogs, setDogs] = useState([]);
+  const [reminders, setReminders] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
   const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState(null);
   const [filter, setFilter] = useState("All");
   const [form, setForm] = useState(emptyForm);
-  const [error, setError] = useState("");
 
-  const pendingCount = reminders.filter(
-    (reminder) => !reminder.completed
-  ).length;
+  const uid = auth.currentUser?.uid;
 
-  const completedCount = reminders.filter(
-    (reminder) => reminder.completed
-  ).length;
+  async function loadData() {
+    if (!auth.currentUser) {
+      setError("Please log in to view reminders.");
+      setLoading(false);
+      return;
+    }
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+    try {
+      setLoading(true);
+      setError("");
 
-  const todayCount = reminders.filter((reminder) => {
-    return (
-      !reminder.completed &&
-      new Date(`${reminder.date}T00:00:00`).getTime() === today.getTime()
-    );
-  }).length;
+      const currentUid = auth.currentUser.uid;
 
-  const visibleReminders = reminders
-    .filter((reminder) => {
-      if (filter === "Pending") return !reminder.completed;
-      if (filter === "Completed") return reminder.completed;
-      return true;
-    })
-    .sort((a, b) => {
-      return (
-        new Date(`${a.date}T${a.time}:00`) -
-        new Date(`${b.date}T${b.time}:00`)
+      const [dogSnapshot, reminderSnapshot] = await Promise.all([
+        getDocs(collection(db, "users", currentUid, "dogs")),
+        getDocs(
+          query(
+            collection(db, "reminders"),
+            where("ownerUid", "==", currentUid)
+          )
+        ),
+      ]);
+
+      setDogs(
+        dogSnapshot.docs.map((item) => ({
+          id: item.id,
+          ...item.data(),
+        }))
       );
-    });
 
-  function handleSubmit(event) {
+      setReminders(
+        reminderSnapshot.docs.map((item) => ({
+          id: item.id,
+          ...item.data(),
+        }))
+      );
+    } catch (err) {
+      console.error("Reminder loading error:", err);
+      setError("Unable to load reminders. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const pendingCount = reminders.filter((item) => !item.completed).length;
+  const completedCount = reminders.filter((item) => item.completed).length;
+
+  const todayCount = reminders.filter(
+    (item) => !item.completed && item.date === getToday()
+  ).length;
+
+  const visibleReminders = useMemo(() => {
+    return reminders
+      .filter((item) => {
+        if (filter === "Pending") return !item.completed;
+        if (filter === "Completed") return item.completed;
+        return true;
+      })
+      .sort((a, b) =>
+        `${a.date || ""}T${a.time || "00:00"}`.localeCompare(
+          `${b.date || ""}T${b.time || "00:00"}`
+        )
+      );
+  }, [reminders, filter]);
+
+  function openAddForm() {
+    setEditingId(null);
+    setForm({
+      ...emptyForm,
+      dogId: dogs[0]?.id || "",
+    });
+    setError("");
+    setShowForm(true);
+  }
+
+  function openEditForm(reminder) {
+    setEditingId(reminder.id);
+    setForm({
+      dogId: reminder.dogId || "",
+      title: reminder.title || "",
+      date: reminder.date || "",
+      time: reminder.time || "09:00",
+      type: reminder.type || "General Care",
+    });
+    setError("");
+    setShowForm(true);
+  }
+
+  function closeForm() {
+    setShowForm(false);
+    setEditingId(null);
+    setForm({ ...emptyForm });
+    setError("");
+  }
+
+  async function handleSubmit(event) {
     event.preventDefault();
     setError("");
 
-    if (form.date < new Date().toLocaleDateString("en-CA")) {
-      const now = new Date();
-      now.setHours(0, 0, 0, 0);
-
-      if (new Date(`${form.date}T00:00:00`) < now) {
-        setError("Please select today or a future date.");
-        return;
-      }
+    if (!auth.currentUser) {
+      setError("Please log in first.");
+      return;
     }
 
-    setReminders((current) => [
-      ...current,
-      { ...form, id: Date.now(), completed: false },
-    ]);
+    if (form.date < getToday()) {
+      setError("Please select today or a future date.");
+      return;
+    }
 
-    setForm({ ...emptyForm });
-    setShowForm(false);
+    const selectedDog = dogs.find((dog) => dog.id === form.dogId);
+
+    if (!selectedDog) {
+      setError("Please select one of your dog profiles.");
+      return;
+    }
+
+    try {
+      setSaving(true);
+
+      const reminderData = {
+        ownerUid: auth.currentUser.uid,
+        dogId: selectedDog.id,
+        dogName: selectedDog.name,
+        title: form.title.trim(),
+        date: form.date,
+        time: form.time,
+        type: form.type,
+        updatedAt: serverTimestamp(),
+      };
+
+      if (editingId) {
+        await updateDoc(doc(db, "reminders", editingId), reminderData);
+
+        setReminders((current) =>
+          current.map((item) =>
+            item.id === editingId
+              ? { ...item, ...reminderData, completed: item.completed }
+              : item
+          )
+        );
+      } else {
+        const result = await addDoc(collection(db, "reminders"), {
+          ...reminderData,
+          completed: false,
+          completedAt: null,
+          createdAt: serverTimestamp(),
+        });
+
+        setReminders((current) => [
+          ...current,
+          {
+            ...reminderData,
+            id: result.id,
+            completed: false,
+          },
+        ]);
+      }
+
+      closeForm();
+    } catch (err) {
+      console.error("Reminder save error:", err);
+      setError("Unable to save reminder. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   }
 
-  function toggleCompleted(id) {
-    setReminders((current) =>
-      current.map((reminder) =>
-        reminder.id === id
-          ? { ...reminder, completed: !reminder.completed }
-          : reminder
-      )
-    );
+  async function toggleCompleted(reminder) {
+    try {
+      const nextStatus = !reminder.completed;
+
+      await updateDoc(doc(db, "reminders", reminder.id), {
+        completed: nextStatus,
+        completedAt: nextStatus ? serverTimestamp() : null,
+        updatedAt: serverTimestamp(),
+      });
+
+      setReminders((current) =>
+        current.map((item) =>
+          item.id === reminder.id
+            ? { ...item, completed: nextStatus }
+            : item
+        )
+      );
+    } catch (err) {
+      console.error("Reminder update error:", err);
+      alert("Unable to update reminder status.");
+    }
   }
 
-  function deleteReminder(id) {
+  async function deleteReminder(id) {
     if (!window.confirm("Delete this reminder?")) return;
 
-    setReminders((current) =>
-      current.filter((reminder) => reminder.id !== id)
+    try {
+      await deleteDoc(doc(db, "reminders", id));
+
+      setReminders((current) =>
+        current.filter((item) => item.id !== id)
+      );
+    } catch (err) {
+      console.error("Reminder deletion error:", err);
+      alert("Unable to delete reminder.");
+    }
+  }
+
+  if (loading) {
+    return <main className="reminders-page"><p>Loading reminders...</p></main>;
+  }
+
+  if (error && reminders.length === 0 && dogs.length === 0) {
+    return (
+      <main className="reminders-page">
+        <p role="alert">{error}</p>
+        <button type="button" onClick={loadData}>Try Again</button>
+      </main>
     );
   }
 
@@ -150,76 +298,55 @@ export default function Reminders() {
         </div>
 
         <button
+          type="button"
           className="reminders-primary-button"
-          onClick={() => {
-            setShowForm((current) => !current);
-            setError("");
-          }}
+          onClick={showForm ? closeForm : openAddForm}
+          disabled={!showForm && dogs.length === 0}
         >
-          <Plus size={18} />
-          Add Reminder
+          {showForm ? <X size={18} /> : <Plus size={18} />}
+          {showForm ? "Cancel" : "Add Reminder"}
         </button>
       </header>
 
       <section className="reminders-summary">
         <article className="reminders-stat">
-          <span className="reminders-stat-icon total">
-            <Bell size={21} />
-          </span>
-          <div>
-            <p>Total Reminders</p>
-            <h2>{reminders.length}</h2>
-          </div>
+          <span className="reminders-stat-icon total"><Bell size={21} /></span>
+          <div><p>Total Reminders</p><h2>{reminders.length}</h2></div>
         </article>
 
         <article className="reminders-stat">
-          <span className="reminders-stat-icon pending">
-            <Clock size={21} />
-          </span>
-          <div>
-            <p>Pending</p>
-            <h2>{pendingCount}</h2>
-          </div>
+          <span className="reminders-stat-icon pending"><Clock size={21} /></span>
+          <div><p>Pending</p><h2>{pendingCount}</h2></div>
         </article>
 
         <article className="reminders-stat">
-          <span className="reminders-stat-icon today">
-            <CalendarDays size={21} />
-          </span>
-          <div>
-            <p>Due Today</p>
-            <h2>{todayCount}</h2>
-          </div>
+          <span className="reminders-stat-icon today"><CalendarDays size={21} /></span>
+          <div><p>Due Today</p><h2>{todayCount}</h2></div>
         </article>
 
         <article className="reminders-stat">
-          <span className="reminders-stat-icon completed">
-            <CheckCircle2 size={21} />
-          </span>
-          <div>
-            <p>Completed</p>
-            <h2>{completedCount}</h2>
-          </div>
+          <span className="reminders-stat-icon completed"><CheckCircle2 size={21} /></span>
+          <div><p>Completed</p><h2>{completedCount}</h2></div>
         </article>
       </section>
 
       {showForm && (
         <section className="reminders-form-card">
-          <h2>Create a Reminder</h2>
+          <h2>{editingId ? "Edit Reminder" : "Create a Reminder"}</h2>
           <p>Add an activity you want to remember for your dog.</p>
 
           <form onSubmit={handleSubmit} className="reminders-form">
             <label>
               Dog
               <select
-                value={form.dog}
-                onChange={(event) =>
-                  setForm({ ...form, dog: event.target.value })
-                }
+                value={form.dogId}
+                onChange={(event) => setForm({ ...form, dogId: event.target.value })}
                 required
               >
-                <option value="Buddy">Buddy</option>
-                <option value="Luna">Luna</option>
+                <option value="">Select your dog</option>
+                {dogs.map((dog) => (
+                  <option key={dog.id} value={dog.id}>{dog.name}</option>
+                ))}
               </select>
             </label>
 
@@ -227,10 +354,9 @@ export default function Reminders() {
               Reminder title
               <input
                 value={form.title}
-                onChange={(event) =>
-                  setForm({ ...form, title: event.target.value })
-                }
+                onChange={(event) => setForm({ ...form, title: event.target.value })}
                 placeholder="e.g. Give flea prevention"
+                maxLength={100}
                 required
               />
             </label>
@@ -239,11 +365,9 @@ export default function Reminders() {
               Date
               <input
                 type="date"
-                min={new Date().toLocaleDateString("en-CA")}
+                min={getToday()}
                 value={form.date}
-                onChange={(event) =>
-                  setForm({ ...form, date: event.target.value })
-                }
+                onChange={(event) => setForm({ ...form, date: event.target.value })}
                 required
               />
             </label>
@@ -253,9 +377,7 @@ export default function Reminders() {
               <input
                 type="time"
                 value={form.time}
-                onChange={(event) =>
-                  setForm({ ...form, time: event.target.value })
-                }
+                onChange={(event) => setForm({ ...form, time: event.target.value })}
                 required
               />
             </label>
@@ -264,9 +386,7 @@ export default function Reminders() {
               Reminder type
               <select
                 value={form.type}
-                onChange={(event) =>
-                  setForm({ ...form, type: event.target.value })
-                }
+                onChange={(event) => setForm({ ...form, type: event.target.value })}
               >
                 <option value="Vaccination">Vaccination</option>
                 <option value="Health Check">Health Check</option>
@@ -277,32 +397,24 @@ export default function Reminders() {
               </select>
             </label>
 
-            {error && (
-              <p className="reminders-error" role="alert">
-                {error}
-              </p>
-            )}
+            {error && <p className="reminders-error" role="alert">{error}</p>}
 
             <div className="reminders-form-actions">
-              <button
-                type="button"
-                className="reminders-secondary-button"
-                onClick={() => {
-                  setShowForm(false);
-                  setError("");
-                }}
-              >
+              <button type="button" className="reminders-secondary-button" onClick={closeForm}>
                 Cancel
               </button>
-              <button
-                type="submit"
-                className="reminders-primary-button"
-              >
-                Save Reminder
+              <button type="submit" className="reminders-primary-button" disabled={saving}>
+                {saving ? "Saving..." : editingId ? "Save Changes" : "Save Reminder"}
               </button>
             </div>
           </form>
         </section>
+      )}
+
+      {dogs.length === 0 && (
+        <p className="reminders-demo-notice">
+          Add a dog profile before creating reminders.
+        </p>
       )}
 
       <section className="reminders-list-section">
@@ -328,9 +440,7 @@ export default function Reminders() {
           <div className="reminders-list">
             {visibleReminders.map((reminder) => (
               <article
-                className={`reminder-card ${
-                  reminder.completed ? "is-completed" : ""
-                }`}
+                className={`reminder-card ${reminder.completed ? "is-completed" : ""}`}
                 key={reminder.id}
               >
                 <div className="reminder-date">
@@ -342,25 +452,16 @@ export default function Reminders() {
                 <div className="reminder-main">
                   <div className="reminder-title-row">
                     <h3>{reminder.title}</h3>
-                    <span
-                      className={`reminder-type ${reminder.type
-                        .toLowerCase()
-                        .replace(/\s+/g, "-")}`}
-                    >
+                    <span className={`reminder-type ${(reminder.type || "").toLowerCase().replace(/\s+/g, "-")}`}>
                       {reminder.type}
                     </span>
                   </div>
 
                   <p className="reminder-dog">
-                    <PawPrint size={15} />
-                    {reminder.dog}
+                    <PawPrint size={15} /> {reminder.dogName}
                   </p>
 
-                  <span
-                    className={`reminder-status ${
-                      reminder.completed ? "completed" : "pending"
-                    }`}
-                  >
+                  <span className={`reminder-status ${reminder.completed ? "completed" : "pending"}`}>
                     {reminder.completed ? "Completed" : "Pending"}
                   </span>
                 </div>
@@ -369,10 +470,20 @@ export default function Reminders() {
                   <button
                     type="button"
                     className="reminder-complete-button"
-                    onClick={() => toggleCompleted(reminder.id)}
+                    onClick={() => toggleCompleted(reminder)}
                   >
                     <CheckCircle2 size={16} />
                     {reminder.completed ? "Undo" : "Complete"}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="reminder-delete-button"
+                    onClick={() => openEditForm(reminder)}
+                    aria-label={`Edit reminder: ${reminder.title}`}
+                    title="Edit reminder"
+                  >
+                    <Pencil size={16} />
                   </button>
 
                   <button
@@ -398,9 +509,8 @@ export default function Reminders() {
       </section>
 
       <p className="reminders-demo-notice">
-        Demo mode: reminders are stored temporarily in page state.
-        Actual notifications require a notification service and appropriate
-        device permissions.
+        Reminders are saved to your account. These are in-app reminders;
+        automatic push notifications require a separate notification service.
       </p>
     </main>
   );

@@ -30,9 +30,67 @@ const emptyForm = {
   breed: "",
   breedId: "",
   age: "",
+  dateOfBirth: "",
   gender: "Male",
   weight: "",
 };
+
+function getLocalToday() {
+  const today = new Date();
+
+  return [
+    today.getFullYear(),
+    String(today.getMonth() + 1).padStart(2, "0"),
+    String(today.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+
+function calculateAge(dateOfBirth) {
+  if (!dateOfBirth) return "";
+
+  const parts = dateOfBirth.split("-").map(Number);
+
+  if (parts.length !== 3 || parts.some(Number.isNaN)) {
+    return "";
+  }
+
+  const [year, month, day] = parts;
+  const birthDate = new Date(year, month - 1, day);
+  const today = new Date();
+
+  // Prevent invalid or future dates.
+  if (
+    birthDate.getFullYear() !== year ||
+    birthDate.getMonth() !== month - 1 ||
+    birthDate.getDate() !== day ||
+    birthDate > today
+  ) {
+    return "";
+  }
+
+  let months =
+    (today.getFullYear() - birthDate.getFullYear()) * 12 +
+    (today.getMonth() - birthDate.getMonth());
+
+  if (today.getDate() < birthDate.getDate()) {
+    months--;
+  }
+
+  if (months < 0) return "";
+
+  const years = Math.floor(months / 12);
+  const remainingMonths = months % 12;
+
+  if (years === 0) {
+    return `${months} months`;
+  }
+
+  if (remainingMonths === 0) {
+    return `${years} years`;
+  }
+
+  return `${years} years ${remainingMonths} months`;
+}
 
 function normalizeBreedName(value) {
   return String(value || "")
@@ -54,7 +112,7 @@ export default function Dogs() {
   const [editingDogId, setEditingDogId] = useState(null);
   const [form, setForm] = useState(emptyForm);
 
-  // Load user's dogs and available breeds from Firestore
+  // Load user's dogs and available breeds from Firestore.
   useEffect(() => {
     async function fetchDogs() {
       try {
@@ -112,21 +170,21 @@ export default function Dogs() {
     fetchDogs();
   }, []);
 
-  // Search dogs by name or breed
+  // Search dogs by name or breed.
   const filteredDogs = dogs.filter((dog) =>
     `${dog.name || ""} ${dog.breed || ""}`
       .toLowerCase()
       .includes(search.trim().toLowerCase())
   );
 
-  // Open Add Dog form
+  // Open Add Dog form.
   function openAddForm() {
     setForm(emptyForm);
     setEditingDogId(null);
     setShowForm(true);
   }
 
-  // Open Edit Dog form
+  // Open Edit Dog form.
   function openEditForm(dog) {
     const matchedBreed = breeds.find(
       (breed) =>
@@ -139,7 +197,10 @@ export default function Dogs() {
       name: dog.name || "",
       breed: matchedBreed?.name || dog.breed || "",
       breedId: matchedBreed?.id || "",
-      age: dog.age || "",
+      age: dog.dateOfBirth
+        ? calculateAge(dog.dateOfBirth)
+        : dog.age || "",
+      dateOfBirth: dog.dateOfBirth || "",
       gender: dog.gender || "Male",
       weight: dog.weight || "",
     });
@@ -153,14 +214,44 @@ export default function Dogs() {
     });
   }
 
-  // Close form
+  // Handle DOB changes.
+  // When DOB is entered, age is calculated automatically.
+  // When DOB is cleared, the previously calculated age is kept
+  // so the user can edit it manually.
+  function handleDateOfBirthChange(event) {
+    const dateOfBirth = event.target.value;
+
+    setForm((previousForm) => ({
+      ...previousForm,
+      dateOfBirth,
+      age: dateOfBirth
+        ? calculateAge(dateOfBirth)
+        : previousForm.dateOfBirth
+          ? calculateAge(previousForm.dateOfBirth)
+          : previousForm.age,
+    }));
+  }
+
+  // Handle manual age input.
+  // Entering a manual age clears DOB to avoid conflicting values.
+  function handleAgeChange(event) {
+    const age = event.target.value;
+
+    setForm((previousForm) => ({
+      ...previousForm,
+      age,
+      dateOfBirth: "",
+    }));
+  }
+
+  // Close form.
   function closeForm() {
     setShowForm(false);
     setEditingDogId(null);
     setForm(emptyForm);
   }
 
-  // Save new dog or update existing dog
+  // Save new dog or update existing dog.
   async function handleSubmit(event) {
     event.preventDefault();
 
@@ -172,7 +263,22 @@ export default function Dogs() {
         return;
       }
 
-      // Find selected breed using Firestore document ID
+      if (
+        form.dateOfBirth &&
+        form.dateOfBirth > getLocalToday()
+      ) {
+        alert("Date of birth cannot be in the future.");
+        return;
+      }
+
+      if (
+        form.dateOfBirth &&
+        !calculateAge(form.dateOfBirth)
+      ) {
+        alert("Please enter a valid date of birth.");
+        return;
+      }
+
       const selectedBreed = breeds.find(
         (breed) => breed.id === form.breedId
       );
@@ -186,14 +292,33 @@ export default function Dogs() {
         ? dogs.find((dog) => dog.id === editingDogId)
         : null;
 
+      // Use DOB to calculate age when available.
+      // Otherwise, use the manually entered age.
+      const calculatedAge = form.dateOfBirth
+        ? calculateAge(form.dateOfBirth)
+        : form.age.trim();
+
+      // Keep the original age reference date when the
+      // manual age has not changed during an edit.
+      const ageAsOf = form.dateOfBirth || !calculatedAge
+        ? ""
+        : existingDog &&
+          !existingDog.dateOfBirth &&
+          existingDog.age === calculatedAge &&
+          existingDog.ageAsOf
+          ? existingDog.ageAsOf
+          : getLocalToday();
+
       const cleanedDog = {
         name: form.name.trim(),
         breed: selectedBreed.name,
         breedId: selectedBreed.id,
-        age: form.age.trim(),
+        age: calculatedAge,
+        dateOfBirth: form.dateOfBirth || "",
+        ageAsOf,
         gender: form.gender,
         weight: form.weight.trim(),
-        emoji: existingDog?.emoji || "🐶",
+        emoji: existingDog?.emoji || "🐕",
       };
 
       const dogsCollection = collection(
@@ -204,7 +329,6 @@ export default function Dogs() {
       );
 
       if (editingDogId) {
-        // Update existing dog
         const dogRef = doc(
           db,
           "users",
@@ -228,7 +352,6 @@ export default function Dogs() {
 
         alert("Dog profile updated successfully!");
       } else {
-        // Add new dog
         const docRef = await addDoc(dogsCollection, {
           ...cleanedDog,
           createdAt: serverTimestamp(),
@@ -255,7 +378,7 @@ export default function Dogs() {
     }
   }
 
-  // Delete dog profile
+  // Delete dog profile.
   async function handleDelete(dog) {
     const confirmed = window.confirm(
       `Are you sure you want to delete ${dog.name}'s profile?`
@@ -302,6 +425,7 @@ export default function Dogs() {
 
   return (
     <main className="dogs-page">
+
       {/* Page heading */}
       <header className="dogs-heading">
         <div>
@@ -328,6 +452,7 @@ export default function Dogs() {
       {/* Add/Edit form */}
       {showForm && (
         <section className="dog-form-card">
+
           <div className="dog-form-heading">
             <div className="dog-form-heading-icon">
               <PawPrint size={21} />
@@ -349,6 +474,7 @@ export default function Dogs() {
           </div>
 
           <form onSubmit={handleSubmit} className="dog-form">
+
             <div className="dog-form-field">
               <label htmlFor="dog-name">Dog's name *</label>
 
@@ -359,10 +485,10 @@ export default function Dogs() {
                 maxLength={60}
                 value={form.name}
                 onChange={(event) =>
-                  setForm({
-                    ...form,
+                  setForm((previousForm) => ({
+                    ...previousForm,
                     name: event.target.value,
-                  })
+                  }))
                 }
                 placeholder="e.g. Max"
               />
@@ -382,11 +508,11 @@ export default function Dogs() {
                     (breed) => breed.id === event.target.value
                   );
 
-                  setForm({
-                    ...form,
+                  setForm((previousForm) => ({
+                    ...previousForm,
                     breedId: event.target.value,
                     breed: selected?.name || "",
-                  });
+                  }));
                 }}
               >
                 <option value="">
@@ -410,21 +536,52 @@ export default function Dogs() {
               )}
             </div>
 
+            {/* Date of Birth */}
+            <div className="dog-form-field">
+              <label htmlFor="dog-dob">
+                Date of Birth
+              </label>
+
+              <input
+                id="dog-dob"
+                type="date"
+                max={getLocalToday()}
+                value={form.dateOfBirth}
+                onChange={handleDateOfBirthChange}
+              />
+
+              <small>
+                Enter the date of birth if it is known.
+                Leave blank if unknown and enter the age manually below.
+              </small>
+            </div>
+
+            {/* Age */}
             <div className="dog-form-field">
               <label htmlFor="dog-age">Age</label>
 
               <input
                 id="dog-age"
                 type="text"
+                maxLength={40}
                 value={form.age}
-                onChange={(event) =>
-                  setForm({
-                    ...form,
-                    age: event.target.value,
-                  })
-                }
-                placeholder="e.g. 2 years"
+                disabled={Boolean(form.dateOfBirth)}
+                onChange={handleAgeChange}
+                placeholder="e.g. 2 years or 8 months"
               />
+
+              {form.dateOfBirth ? (
+                <small>
+                  Age is calculated automatically from Date of Birth.
+                  Clear the DOB to enter age manually.
+                </small>
+              ) : (
+                <small>
+                  Enter your dog's approximate age when the date
+                  of birth is unknown. This age will be recorded
+                  as of today.
+                </small>
+              )}
             </div>
 
             <div className="dog-form-field">
@@ -434,10 +591,10 @@ export default function Dogs() {
                 id="dog-gender"
                 value={form.gender}
                 onChange={(event) =>
-                  setForm({
-                    ...form,
+                  setForm((previousForm) => ({
+                    ...previousForm,
                     gender: event.target.value,
-                  })
+                  }))
                 }
               >
                 <option value="Male">Male</option>
@@ -453,10 +610,10 @@ export default function Dogs() {
                 type="text"
                 value={form.weight}
                 onChange={(event) =>
-                  setForm({
-                    ...form,
+                  setForm((previousForm) => ({
+                    ...previousForm,
                     weight: event.target.value,
-                  })
+                  }))
                 }
                 placeholder="e.g. 12 kg"
               />
@@ -481,12 +638,14 @@ export default function Dogs() {
                   : "Save Dog"}
               </button>
             </div>
+
           </form>
         </section>
       )}
 
       {/* Search and count */}
       <section className="dogs-toolbar">
+
         <div className="dogs-count">
           <strong>{filteredDogs.length}</strong>
 
@@ -519,19 +678,22 @@ export default function Dogs() {
             </button>
           )}
         </label>
+
       </section>
 
       {/* Dog profile cards */}
       {filteredDogs.length > 0 ? (
+
         <section className="managed-dog-grid">
           {filteredDogs.map((dog) => (
+
             <article
               className="managed-dog-card"
               key={dog.id}
             >
               <div className="managed-dog-art">
                 <span className="managed-dog-emoji">
-                  {dog.emoji || "🐶"}
+                  {dog.emoji || "🐕"}
                 </span>
 
                 <span className="managed-dog-badge">
@@ -540,6 +702,7 @@ export default function Dogs() {
               </div>
 
               <div className="managed-dog-body">
+
                 <div className="managed-dog-title-row">
                   <div>
                     <h2>{dog.name}</h2>
@@ -555,12 +718,24 @@ export default function Dogs() {
                 </div>
 
                 <div className="managed-dog-details">
+
                   <div>
                     <CalendarDays size={15} />
                     <span>Age</span>
 
                     <strong>
-                      {dog.age || "Not provided"}
+                      {dog.dateOfBirth
+                        ? calculateAge(dog.dateOfBirth)
+                        : dog.age || "Not provided"}
+                    </strong>
+                  </div>
+
+                  <div>
+                    <CalendarDays size={15} />
+                    <span>Date of Birth</span>
+
+                    <strong>
+                      {dog.dateOfBirth || "Not provided"}
                     </strong>
                   </div>
 
@@ -579,15 +754,18 @@ export default function Dogs() {
                       {dog.weight || "Not provided"}
                     </strong>
                   </div>
+
                 </div>
 
                 <div className="managed-dog-footer">
+
                   <span className="profile-status">
                     <span className="profile-status-dot" />
                     Active
                   </span>
 
                   <div className="managed-dog-actions">
+
                     <button
                       type="button"
                       className="dog-action-button"
@@ -608,10 +786,13 @@ export default function Dogs() {
                     >
                       <Trash2 size={15} />
                     </button>
+
                   </div>
                 </div>
+
               </div>
             </article>
+
           ))}
 
           <button
@@ -627,9 +808,13 @@ export default function Dogs() {
 
             <span>Create another dog profile</span>
           </button>
+
         </section>
+
       ) : (
+
         <section className="dogs-empty-state">
+
           <div className="dogs-empty-icon">
             <DogIcon size={32} />
           </div>
@@ -662,8 +847,11 @@ export default function Dogs() {
               Add Your First Dog
             </button>
           )}
+
         </section>
+
       )}
+
     </main>
   );
 }
