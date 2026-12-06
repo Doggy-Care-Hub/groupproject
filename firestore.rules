@@ -236,5 +236,19 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+
+    // ==========================================
+    // ADMIN SYSTEM CONTENT MANAGEMENT
+    // ==========================================
+
+    match /systemContent/{documentId} {
+
+      // Only Admins can read system content
+      allow read: if isAdmin();
+
+      // Only Admins can create, update and delete content
+      allow create, update, delete: if isAdmin();
+    }
+
   }
 }
