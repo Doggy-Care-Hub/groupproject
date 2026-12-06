@@ -25,7 +25,6 @@ const workspaceLinks = [
   { to: "/nutrition", label: "Nutrition", icon: Utensils },
   { to: "/care-guidance", label: "Care Guidance", icon: HeartPulse },
   { to: "/assistant", label: "AI Care Assistant", icon: MessageCircle },
-  { to: "/nutrition", label: "Nutrition", icon: HeartPulse },
 ];
 
 export default function WorkspaceLayout() {
