@@ -13,6 +13,7 @@ import {
   LogOut,
   PawPrint,
   BookOpen,
+  Utensils,
 } from "lucide-react";
 
 const workspaceLinks = [
@@ -21,6 +22,7 @@ const workspaceLinks = [
   { to: "/breeds", label: "Dog Breeds", icon: BookOpen },
   { to: "/vaccinations", label: "Vaccinations", icon: Syringe },
   { to: "/reminders", label: "Reminders", icon: CalendarDays },
+  { to: "/nutrition", label: "Nutrition", icon: Utensils },
   { to: "/care-guidance", label: "Care Guidance", icon: HeartPulse },
   { to: "/assistant", label: "AI Care Assistant", icon: MessageCircle },
   { to: "/nutrition", label: "Nutrition", icon: HeartPulse },
@@ -39,7 +41,6 @@ export default function WorkspaceLayout() {
     }
   }
 
-
   const currentLink = workspaceLinks.find((item) =>
     item.end
       ? pathname === item.to
@@ -56,6 +57,7 @@ export default function WorkspaceLayout() {
           <span className="brand-mark">
             <PawPrint size={23} />
           </span>
+
           <span>
             Doggy<span className="brand-accent">Care</span>Hub
           </span>
@@ -76,6 +78,7 @@ export default function WorkspaceLayout() {
               <span className="sidebar-icon">
                 <Icon size={18} strokeWidth={1.9} />
               </span>
+
               <span>{label}</span>
             </NavLink>
           ))}
@@ -91,21 +94,27 @@ export default function WorkspaceLayout() {
             <span className="sidebar-icon">
               <Settings size={18} />
             </span>
+
             <span>Settings</span>
           </NavLink>
 
-          <button type="button" className="sidebar-link" onClick={handleLogout}
->
-  <span className="sidebar-icon">
-    <LogOut size={18} />
-  </span>
-  <span>Logout</span>
-</button>
+          <button
+            type="button"
+            className="sidebar-link"
+            onClick={handleLogout}
+          >
+            <span className="sidebar-icon">
+              <LogOut size={18} />
+            </span>
+
+            <span>Logout</span>
+          </button>
 
           <div className="sidebar-help">
             <span className="sidebar-help-icon">
               <PawPrint size={20} />
             </span>
+
             <strong>Every tail matters.</strong>
             <p>Small steps make happier, healthier dogs.</p>
           </div>
@@ -114,11 +123,11 @@ export default function WorkspaceLayout() {
 
       <div className="workspace-column">
         <header className="workspace-topbar">
-
           <div className="workspace-page-heading">
             <span className="dashboard-breadcrumb">
               Doggy Care Hub / {pageTitle}
             </span>
+
             <h1>{pageTitle}</h1>
           </div>
 

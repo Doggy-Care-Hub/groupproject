@@ -1,41 +1,254 @@
+﻿
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Check whether a user is authenticated
     function signedIn() {
       return request.auth != null;
     }
 
-    function isAdmin() {
-      return signedIn() &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid))
-          .data.role == "admin";
+    // Check whether an account exists and is active
+    // Existing accounts without accountStatus are treated as active
+    function hasActiveAccount(userId) {
+      return signedIn()
+        && exists(
+          /databases/$(database)/documents/users/$(userId)
+        )
+        && (
+          !('accountStatus' in
+            get(/databases/$(database)/documents/users/$(userId)).data)
+          ||
+          get(/databases/$(database)/documents/users/$(userId))
+            .data.accountStatus == "active"
+        );
     }
+
+    // Check Admin role
+    function isAdmin() {
+      return hasActiveAccount(request.auth.uid)
+        && get(
+          /databases/$(database)/documents/users/$(request.auth.uid)
+        ).data.role == "admin";
+    }
+
+    // Check an active regular user
+    function isActiveUser(userId) {
+      return signedIn()
+        && request.auth.uid == userId
+        && hasActiveAccount(userId)
+        && get(
+          /databases/$(database)/documents/users/$(userId)
+        ).data.role == "user";
+    }
+
+    // Check whether the current user owns the dog
+    function ownsDog(userId, dogId) {
+      return isActiveUser(userId)
+        && exists(
+          /databases/$(database)/documents/users/$(userId)/dogs/$(dogId)
+        );
+    }
+
+
+    // ==========================================
+    // USERS
+    // ==========================================
 
     match /users/{userId} {
 
+      // A user can create only their own regular user account
       allow create: if signedIn()
         && request.auth.uid == userId
-        && request.resource.data.role == "user";
-
-      allow read: if signedIn()
-        && (request.auth.uid == userId || isAdmin());
-
-      allow update: if signedIn()
-        && (request.auth.uid == userId || isAdmin())
+        && request.resource.data.uid == userId
+        && request.resource.data.role == "user"
         && (
-          isAdmin() ||
-          request.resource.data.role == resource.data.role
+          !('accountStatus' in request.resource.data)
+          ||
+          request.resource.data.accountStatus == "active"
         );
 
+      // Users can read their own profile, including when disabled,
+      // so RequireAuth can detect the disabled status.
+      // Admins can read all user profiles.
+      allow read: if signedIn()
+        && (
+          request.auth.uid == userId
+          || isAdmin()
+        );
+
+      // Admins can manage user profiles.
+      // Regular users can update only permitted profile fields.
+      allow update: if isAdmin()
+        ||
+        (
+          isActiveUser(userId)
+          &&
+          request.resource.data.diff(resource.data)
+            .affectedKeys()
+            .hasOnly([
+              'fullName',
+              'name',
+              'phone',
+              'location',
+              'notificationPreferences',
+              'updatedAt'
+            ])
+        );
+
+      // Only Admins can delete user profile documents
       allow delete: if isAdmin();
 
+
+      // ========================================
+      // DOGS
+      // ========================================
+
       match /dogs/{dogId} {
+
+        // Active owner or Admin can access dog documents
         allow read, create, update, delete:
-          if signedIn()
-          && (request.auth.uid == userId || isAdmin());
+          if isActiveUser(userId) || isAdmin();
+      }
+
+
+      // ========================================
+      // USER NOTIFICATIONS
+      // ========================================
+
+      match /notifications/{notificationId} {
+
+        // Active users can manage their own notifications
+        allow read, create, update, delete:
+          if isActiveUser(userId);
       }
     }
+
+
+    // ==========================================
+    // VACCINATION RECORDS
+    // ==========================================
+
+    match /vaccinationRecords/{recordId} {
+
+      allow read, delete: if isActiveUser(
+        resource.data.ownerUid
+      );
+
+      allow create: if ownsDog(
+        request.resource.data.ownerUid,
+        request.resource.data.dogId
+      );
+
+      allow update: if isActiveUser(
+          resource.data.ownerUid
+        )
+        && request.resource.data.ownerUid
+          == resource.data.ownerUid
+        && ownsDog(
+          request.resource.data.ownerUid,
+          request.resource.data.dogId
+        );
+    }
+
+
+    // ==========================================
+    // HEALTH RECORDS
+    // ==========================================
+
+    match /healthRecords/{recordId} {
+
+      allow read, delete: if isActiveUser(
+        resource.data.ownerUid
+      );
+
+      allow create: if ownsDog(
+        request.resource.data.ownerUid,
+        request.resource.data.dogId
+      );
+
+      allow update: if isActiveUser(
+          resource.data.ownerUid
+        )
+        && request.resource.data.ownerUid
+          == resource.data.ownerUid
+        && ownsDog(
+          request.resource.data.ownerUid,
+          request.resource.data.dogId
+        );
+    }
+
+
+    // ==========================================
+    // REMINDERS
+    // ==========================================
+
+    match /reminders/{reminderId} {
+
+      allow read, delete: if isActiveUser(
+        resource.data.ownerUid
+      );
+
+      allow create: if ownsDog(
+        request.resource.data.ownerUid,
+        request.resource.data.dogId
+      );
+
+      allow update: if isActiveUser(
+          resource.data.ownerUid
+        )
+        && request.resource.data.ownerUid
+          == resource.data.ownerUid
+        && ownsDog(
+          request.resource.data.ownerUid,
+          request.resource.data.dogId
+        );
+    }
+
+
+    // ==========================================
+    // SHARED CONTENT COLLECTIONS
+    // ==========================================
+
+    match /breeds/{documentId} {
+      allow read: if hasActiveAccount(request.auth.uid);
+      allow write: if isAdmin();
+    }
+
+    match /vaccinationGuides/{documentId} {
+      allow read: if hasActiveAccount(request.auth.uid);
+      allow write: if isAdmin();
+    }
+
+    match /nutritionGuides/{documentId} {
+      allow read: if hasActiveAccount(request.auth.uid);
+      allow write: if isAdmin();
+    }
+
+    match /healthGuides/{documentId} {
+      allow read: if hasActiveAccount(request.auth.uid);
+      allow write: if isAdmin();
+    }
+
+    match /preventiveCareGuides/{documentId} {
+      allow read: if hasActiveAccount(request.auth.uid);
+      allow write: if isAdmin();
+    }
+
+
+    // ==========================================
+    // ADMIN SYSTEM CONTENT MANAGEMENT
+    // ==========================================
+
+    match /systemContent/{documentId} {
+
+      // Only Admins can read system content
+      allow read: if isAdmin();
+
+      // Only Admins can create, update and delete content
+      allow create, update, delete: if isAdmin();
+    }
+
   }
 }

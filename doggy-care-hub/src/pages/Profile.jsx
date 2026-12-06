@@ -1,5 +1,13 @@
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { auth, db } from "../firebase";
+import { onAuthStateChanged } from "firebase/auth";
+import {
+  doc,
+  getDoc,
+  updateDoc,
+  serverTimestamp,
+} from "firebase/firestore";
 import {
   User,
   Mail,
@@ -16,11 +24,54 @@ import {
 
 function Profile() {
   const [profile, setProfile] = useState({
-    name: "Dog Owner",
-    email: "owner@example.com",
+    name: "",
+    email: "",
     phone: "",
     location: "",
   });
+
+  const [loading, setLoading] = useState(true);
+  const [profileError, setProfileError] = useState("");
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        setProfileError("Please login to view your profile.");
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const userRef = doc(db, "users", user.uid);
+        const userSnap = await getDoc(userRef);
+
+        if (userSnap.exists()) {
+          const userData = userSnap.data();
+
+          setProfile({
+            name: userData.fullName || user.displayName || "",
+            email: userData.email || user.email || "",
+            phone: userData.phone || "",
+            location: userData.location || "",
+          });
+        } else {
+          setProfile({
+            name: user.displayName || "",
+            email: user.email || "",
+            phone: "",
+            location: "",
+          });
+        }
+      } catch (error) {
+        console.error("Profile loading error:", error);
+        setProfileError("Unable to load profile details.");
+      } finally {
+        setLoading(false);
+      }
+    });
+
+    return () => unsubscribe();
+  }, []);
 
   const [notifications, setNotifications] = useState({
     vaccination: true,
@@ -48,10 +99,36 @@ function Profile() {
     }));
   };
 
-  const handleSave = (event) => {
-    event.preventDefault();
+  const handleSave = async (event) => {
+  event.preventDefault();
+
+  const user = auth.currentUser;
+
+  if (!user) {
+    setProfileError("Please login first.");
+    return;
+  }
+
+  try {
+    setProfileError("");
+
+    const userRef = doc(db, "users", user.uid);
+
+    await updateDoc(userRef, {
+  fullName: profile.name,
+  phone: profile.phone,
+  location: profile.location,
+  notifications: notifications,
+  updatedAt: serverTimestamp(),
+});
+
     setSaved(true);
-  };
+    alert("Profile updated successfully!");
+  } catch (error) {
+    console.error("Profile update error:", error);
+    setProfileError("Failed to update profile. Please try again.");
+  }
+};
 
   return (
     <div className="profile-page">
@@ -98,7 +175,7 @@ function Profile() {
           <div className="profile-summary-info">
             <span>Profile status</span>
             <strong className="profile-status">
-              <CheckCircle size={14} /> Demo Profile
+                <CheckCircle size={14} /> Active Profile
             </strong>
           </div>
         </aside>
@@ -184,7 +261,7 @@ function Profile() {
               {saved && (
                 <span className="profile-saved-message">
                   <CheckCircle size={16} />
-                  Changes saved in this demo session.
+                  Changes saved successfully.
                 </span>
               )}
 
@@ -282,14 +359,7 @@ function Profile() {
             </div>
           </section>
 
-          <div className="profile-demo-notice">
-            <Settings size={17} />
-            <p>
-              This is a frontend demonstration. Profile changes and
-              notification preferences are stored temporarily in React
-              state and will reset when the page is refreshed.
-            </p>
-          </div>
+          
         </div>
       </div>
     </div>

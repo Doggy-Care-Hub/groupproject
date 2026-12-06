@@ -1,6 +1,22 @@
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  onSnapshot,
+  serverTimestamp,
+  updateDoc,
+  writeBatch,
+} from "firebase/firestore";
+
+import { db } from "../../firebase";
 import "../styles/Admin.css";
+
+const CONTENT_COLLECTION = "systemContent";
 
 const initialContent = [
   {
@@ -68,7 +84,7 @@ const emptyForm = {
 };
 
 function ManageSystemContent() {
-  const [contentList, setContentList] = useState(initialContent);
+  const [contentList, setContentList] = useState([]);
 
   const [searchTerm, setSearchTerm] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All");
@@ -77,7 +93,112 @@ function ManageSystemContent() {
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [formData, setFormData] = useState(emptyForm);
+
   const [errorMessage, setErrorMessage] = useState("");
+  const [loadError, setLoadError] = useState("");
+
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  // ==========================================
+  // LOAD CONTENT FROM FIRESTORE
+  // ==========================================
+
+  useEffect(() => {
+    let isMounted = true;
+    let unsubscribe = null;
+
+    async function initializeContent() {
+      try {
+        setLoading(true);
+        setLoadError("");
+
+        const contentRef = collection(db, CONTENT_COLLECTION);
+
+        const existingSnapshot = await getDocs(contentRef);
+
+        // Add initial content only when the collection is empty.
+        if (existingSnapshot.empty) {
+          const batch = writeBatch(db);
+
+          initialContent.forEach(({ id, ...item }) => {
+            const documentRef = doc(
+              db,
+              CONTENT_COLLECTION,
+              `default-${id}`
+            );
+
+            batch.set(documentRef, {
+              ...item,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          });
+
+          await batch.commit();
+        }
+
+        if (!isMounted) return;
+
+        // Listen for real-time Firestore updates.
+        unsubscribe = onSnapshot(
+          contentRef,
+          (snapshot) => {
+            if (!isMounted) return;
+
+            const loadedContent = snapshot.docs.map((document) => ({
+              id: document.id,
+              ...document.data(),
+            }));
+
+            loadedContent.sort((a, b) => {
+              const aTime = a.createdAt?.toMillis?.() ?? 0;
+              const bTime = b.createdAt?.toMillis?.() ?? 0;
+
+              return aTime - bTime;
+            });
+
+            setContentList(loadedContent);
+            setLoading(false);
+            setLoadError("");
+          },
+          (error) => {
+            console.error("Firestore content listener error:", error);
+
+            if (isMounted) {
+              setLoadError(
+                "Unable to load system content. Please check Firestore Security Rules."
+              );
+              setLoading(false);
+            }
+          }
+        );
+      } catch (error) {
+        console.error("Error initializing system content:", error);
+
+        if (isMounted) {
+          setLoadError(
+            "Unable to load or initialize content in Firestore."
+          );
+          setLoading(false);
+        }
+      }
+    }
+
+    initializeContent();
+
+    return () => {
+      isMounted = false;
+
+      if (unsubscribe) {
+        unsubscribe();
+      }
+    };
+  }, []);
+
+  // ==========================================
+  // SUMMARY COUNTS
+  // ==========================================
 
   const totalCount = contentList.length;
 
@@ -89,24 +210,34 @@ function ManageSystemContent() {
     (item) => item.status === "Draft"
   ).length;
 
-  const filteredContent = contentList.filter((item) => {
-    const search = searchTerm.toLowerCase();
+  // ==========================================
+  // SEARCH AND FILTERS
+  // ==========================================
 
-    const matchesSearch =
-      item.title.toLowerCase().includes(search) ||
-      item.summary.toLowerCase().includes(search) ||
-      item.content.toLowerCase().includes(search);
+  const filteredContent = useMemo(() => {
+    return contentList.filter((item) => {
+      const search = searchTerm.toLowerCase();
 
-    const matchesCategory =
-      categoryFilter === "All" ||
-      item.category === categoryFilter;
+      const matchesSearch =
+        item.title.toLowerCase().includes(search) ||
+        item.summary.toLowerCase().includes(search) ||
+        item.content.toLowerCase().includes(search);
 
-    const matchesStatus =
-      statusFilter === "All" ||
-      item.status === statusFilter;
+      const matchesCategory =
+        categoryFilter === "All" ||
+        item.category === categoryFilter;
 
-    return matchesSearch && matchesCategory && matchesStatus;
-  });
+      const matchesStatus =
+        statusFilter === "All" ||
+        item.status === statusFilter;
+
+      return matchesSearch && matchesCategory && matchesStatus;
+    });
+  }, [contentList, searchTerm, categoryFilter, statusFilter]);
+
+  // ==========================================
+  // ADD CONTENT
+  // ==========================================
 
   const handleAdd = () => {
     setEditingId(null);
@@ -114,6 +245,10 @@ function ManageSystemContent() {
     setErrorMessage("");
     setShowModal(true);
   };
+
+  // ==========================================
+  // EDIT CONTENT
+  // ==========================================
 
   const handleEdit = (item) => {
     setEditingId(item.id);
@@ -130,12 +265,22 @@ function ManageSystemContent() {
     setShowModal(true);
   };
 
+  // ==========================================
+  // CLOSE MODAL
+  // ==========================================
+
   const handleCloseModal = () => {
+    if (saving) return;
+
     setShowModal(false);
     setEditingId(null);
     setFormData({ ...emptyForm });
     setErrorMessage("");
   };
+
+  // ==========================================
+  // FORM INPUT CHANGES
+  // ==========================================
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -146,8 +291,13 @@ function ManageSystemContent() {
     }));
   };
 
-  const handleSubmit = (e) => {
+  // ==========================================
+  // SAVE OR UPDATE CONTENT
+  // ==========================================
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setErrorMessage("");
 
     if (
       !formData.title.trim() ||
@@ -158,6 +308,7 @@ function ManageSystemContent() {
       return;
     }
 
+    // Check duplicate titles.
     const duplicateTitle = contentList.some(
       (item) =>
         item.title.trim().toLowerCase() ===
@@ -173,58 +324,113 @@ function ManageSystemContent() {
     }
 
     const cleanedData = {
-      ...formData,
       title: formData.title.trim(),
+      category: formData.category,
       summary: formData.summary.trim(),
       content: formData.content.trim(),
+      status: formData.status,
+      updatedAt: serverTimestamp(),
     };
 
-    if (editingId !== null) {
-      setContentList((previous) =>
-        previous.map((item) =>
-          item.id === editingId
-            ? { ...item, ...cleanedData }
-            : item
-        )
-      );
-    } else {
-      setContentList((previous) => [
-        ...previous,
-        {
-          id: Date.now(),
-          ...cleanedData,
-        },
-      ]);
-    }
+    try {
+      setSaving(true);
 
-    handleCloseModal();
+      if (editingId !== null) {
+        // Update existing Firestore document.
+        const documentRef = doc(
+          db,
+          CONTENT_COLLECTION,
+          editingId
+        );
+
+        await updateDoc(documentRef, cleanedData);
+      } else {
+        // Add new Firestore document.
+        await addDoc(collection(db, CONTENT_COLLECTION), {
+          ...cleanedData,
+          createdAt: serverTimestamp(),
+        });
+      }
+
+      // Firestore listener automatically updates the list.
+      setShowModal(false);
+      setEditingId(null);
+      setFormData({ ...emptyForm });
+      setErrorMessage("");
+    } catch (error) {
+      console.error("Error saving system content:", error);
+
+      setErrorMessage(
+        "Unable to save content. Please check your Firebase connection and Firestore permissions."
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleDelete = (id) => {
+  // ==========================================
+  // DELETE CONTENT
+  // ==========================================
+
+  const handleDelete = async (id) => {
     const confirmed = window.confirm(
       "Are you sure you want to delete this content?"
     );
 
-    if (confirmed) {
-      setContentList((previous) =>
-        previous.filter((item) => item.id !== id)
+    if (!confirmed) return;
+
+    try {
+      const documentRef = doc(db, CONTENT_COLLECTION, id);
+
+      await deleteDoc(documentRef);
+
+      // Firestore listener automatically removes the item.
+    } catch (error) {
+      console.error("Error deleting system content:", error);
+
+      window.alert(
+        "Unable to delete content. Please check Firestore permissions."
       );
     }
   };
 
-  const handleToggleStatus = (id) => {
-    setContentList((previous) =>
-      previous.map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              status:
-                item.status === "Published" ? "Draft" : "Published",
-            }
-          : item
-      )
+  // ==========================================
+  // PUBLISH / UNPUBLISH CONTENT
+  // ==========================================
+
+  const handleToggleStatus = async (id) => {
+    const selectedItem = contentList.find(
+      (item) => item.id === id
     );
+
+    if (!selectedItem) return;
+
+    const nextStatus =
+      selectedItem.status === "Published"
+        ? "Draft"
+        : "Published";
+
+    try {
+      const documentRef = doc(db, CONTENT_COLLECTION, id);
+
+      await updateDoc(documentRef, {
+        status: nextStatus,
+        updatedAt: serverTimestamp(),
+      });
+
+      // Firestore listener automatically refreshes the status.
+    } catch (error) {
+      console.error("Error changing publication status:", error);
+
+      window.alert(
+        "Unable to change publication status. Please check Firestore permissions."
+      );
+    }
   };
+
+  // ==========================================
+  // CLEAR FILTERS
+  // ==========================================
 
   const clearFilters = () => {
     setSearchTerm("");
@@ -232,8 +438,29 @@ function ManageSystemContent() {
     setStatusFilter("All");
   };
 
+  // ==========================================
+  // USER INTERFACE
+  // ==========================================
+
   return (
     <div className="admin-page system-content-page">
+
+      {/* Loading and error messages */}
+      {loading && (
+        <p className="system-content-note">
+          Loading system content...
+        </p>
+      )}
+
+      {loadError && (
+        <div
+          className="system-content-error-message"
+          role="alert"
+        >
+          {loadError}
+        </div>
+      )}
+
       {/* Page Header */}
       <div className="admin-page-header system-content-header">
         <div>
@@ -248,6 +475,7 @@ function ManageSystemContent() {
           type="button"
           className="system-content-add-button"
           onClick={handleAdd}
+          disabled={loading || !!loadError}
         >
           <span className="system-content-add-icon">+</span>
           <span>Add System Content</span>
@@ -299,9 +527,7 @@ function ManageSystemContent() {
           onChange={(e) => setCategoryFilter(e.target.value)}
         >
           <option value="All">All Categories</option>
-          <option value="General Information">
-            General Information
-          </option>
+          <option value="General Information">General Information</option>
           <option value="Breed Information">Breed Information</option>
           <option value="Vaccination">Vaccination</option>
           <option value="Nutrition">Nutrition</option>
@@ -326,7 +552,11 @@ function ManageSystemContent() {
           <span>{filteredContent.length} records</span>
         </div>
 
-        {filteredContent.length > 0 ? (
+        {loading ? (
+          <div className="system-content-empty-state">
+            <h3>Loading Content...</h3>
+          </div>
+        ) : filteredContent.length > 0 ? (
           <div className="system-content-table-wrapper">
             <table className="system-content-table">
               <thead>
@@ -438,6 +668,7 @@ function ManageSystemContent() {
                     ? "Edit System Content"
                     : "Add System Content"}
                 </h2>
+
                 <p>
                   Enter the informational content details below.
                 </p>
@@ -447,6 +678,7 @@ function ManageSystemContent() {
                 type="button"
                 className="system-content-modal-close"
                 onClick={handleCloseModal}
+                disabled={saving}
                 aria-label="Close modal"
               >
                 ×
@@ -544,7 +776,10 @@ function ManageSystemContent() {
               </div>
 
               {errorMessage && (
-                <div className="system-content-error-message">
+                <div
+                  className="system-content-error-message"
+                  role="alert"
+                >
                   {errorMessage}
                 </div>
               )}
@@ -554,6 +789,7 @@ function ManageSystemContent() {
                   type="button"
                   className="system-content-cancel-button"
                   onClick={handleCloseModal}
+                  disabled={saving}
                 >
                   Cancel
                 </button>
@@ -561,10 +797,13 @@ function ManageSystemContent() {
                 <button
                   type="submit"
                   className="system-content-save-button"
+                  disabled={saving}
                 >
-                  {editingId !== null
-                    ? "Save Changes"
-                    : "Add Content"}
+                  {saving
+                    ? "Saving..."
+                    : editingId !== null
+                      ? "Save Changes"
+                      : "Add Content"}
                 </button>
               </div>
             </form>

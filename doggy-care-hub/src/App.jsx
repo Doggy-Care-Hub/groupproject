@@ -5,41 +5,35 @@ import {
   Route,
   Link,
   useLocation,
+  Navigate,
 } from "react-router-dom";
 
-// =====================================
-// PUBLIC PAGES
-// =====================================
-
+// Public pages
 import Home from "./pages/Home.jsx";
 import Login from "./pages/Login.jsx";
 import Register from "./pages/Register.jsx";
 
-// =====================================
-// USER PAGES
-// =====================================
-
+// User pages
 import Dashboard from "./pages/Dashboard.jsx";
 import Dogs from "./pages/Dogs.jsx";
 import Breeds from "./pages/Breeds.jsx";
 import Vaccinations from "./pages/Vaccinations.jsx";
-import Reminders from "./pages/Reminders";
-import Nutrition from "./pages/Nutrition";
+import Reminders from "./pages/Reminders.jsx";
+import Nutrition from "./pages/Nutrition.jsx";
 import HealthHistory from "./pages/HealthHistory.jsx";
 import CareGuidance from "./pages/CareGuidance.jsx";
 import Assistant from "./pages/Assistant.jsx";
 import Profile from "./pages/Profile.jsx";
 
-// User Layout
+// User authentication and layout
+import RequireAuth from "./components/RequireAuth.jsx";
 import WorkspaceLayout from "./components/WorkspaceLayout.jsx";
 
-// Authentication
-import RequireAuth from "./components/RequireAuth.jsx";
+// Admin authentication and layout
+import RequireAdmin from "./components/RequireAdmin.jsx";
+import AdminLayout from "./admin/components/AdminLayout.jsx";
 
-// =====================================
-// ADMIN PAGES AND COMPONENTS
-// =====================================
-
+// Admin pages
 import AdminLogin from "./admin/pages/AdminLogin.jsx";
 import AdminDashboard from "./admin/pages/AdminDashboard.jsx";
 import ManageUsers from "./admin/pages/ManageUsers.jsx";
@@ -49,14 +43,6 @@ import ManageNutrition from "./admin/pages/ManageNutrition.jsx";
 import ManageHealth from "./admin/pages/ManageHealth.jsx";
 import ManagePreventiveCare from "./admin/pages/ManagePreventiveCare.jsx";
 import ManageSystemContent from "./admin/pages/ManageSystemContent.jsx";
-import AdminRegister from "./admin/pages/AdminRegister.jsx";
-
-// Admin Layout
-import AdminLayout from "./admin/components/AdminLayout.jsx";
-
-// =====================================
-// GLOBAL STYLES
-// =====================================
 
 import "./index.css";
 
@@ -201,8 +187,7 @@ function AppContent() {
 
   const { pathname } = useLocation();
 
-  // User Workspace Paths
-
+  // User workspace routes
   const workspacePaths = [
     "/dashboard",
     "/dogs",
@@ -216,25 +201,23 @@ function AppContent() {
     "/profile",
   ];
 
-  // Check whether current page is a User Workspace page
-
+  // Check whether current page is a user workspace page
   const isWorkspace = workspacePaths.some(
     (path) =>
       pathname === path || pathname.startsWith(`${path}/`)
   );
 
-  // Check whether current page is an Admin page
+  // Check whether current page is an admin page
+  const isAdminPath =
+    pathname === "/admin" || pathname.startsWith("/admin/");
 
-  const isAdmin = pathname.startsWith("/admin");
-
-  // Show Public Layout only on Public pages
-
-  const showPublicLayout = !isWorkspace && !isAdmin;
+  // Show public layout only on public pages
+  const showPublicLayout = !isWorkspace && !isAdminPath;
 
   return (
     <>
 
-      {/* PUBLIC NAVIGATION */}
+      {/* Public Navigation */}
 
       {showPublicLayout && <PublicNavigation />}
 
@@ -251,24 +234,131 @@ function AppContent() {
         <Route path="/register" element={<Register />} />
 
         {/* =====================================
-            PROTECTED USER WORKSPACE PAGES
+            ADMIN AUTHENTICATION
+        ===================================== */}
+
+        <Route
+          path="/admin/login"
+          element={<AdminLogin />}
+        />
+
+        {/* =====================================
+            PROTECTED ADMIN ROUTES
+        ===================================== */}
+
+        <Route element={<RequireAdmin />}>
+
+          <Route path="/admin" element={<AdminLayout />}>
+
+            {/* Default Admin Dashboard */}
+
+            <Route
+              index
+              element={
+                <Navigate
+                  to="/admin/dashboard"
+                  replace
+                />
+              }
+            />
+
+            {/* Admin Dashboard */}
+
+            <Route
+              path="dashboard"
+              element={<AdminDashboard />}
+            />
+
+            {/* User Management */}
+
+            <Route
+              path="users"
+              element={<ManageUsers />}
+            />
+
+            {/* Dog Breed Management */}
+
+            <Route
+              path="breeds"
+              element={<ManageBreeds />}
+            />
+
+            {/* Vaccination Management */}
+
+            <Route
+              path="vaccinations"
+              element={<ManageVaccinations />}
+            />
+
+            {/* Nutrition Management */}
+
+            <Route
+              path="nutrition"
+              element={<ManageNutrition />}
+            />
+
+            {/* Health Information Management */}
+
+            <Route
+              path="health"
+              element={<ManageHealth />}
+            />
+
+            {/* Preventive Care Management */}
+
+            <Route
+              path="preventive-care"
+              element={<ManagePreventiveCare />}
+            />
+
+            {/* System Content Management */}
+
+            <Route
+              path="content"
+              element={<ManageSystemContent />}
+            />
+
+          </Route>
+
+        </Route>
+
+        {/* =====================================
+            PROTECTED USER WORKSPACE ROUTES
         ===================================== */}
 
         <Route element={<RequireAuth />}>
 
           <Route element={<WorkspaceLayout />}>
 
-            <Route path="/dashboard" element={<Dashboard />} />
+            <Route
+              path="/dashboard"
+              element={<Dashboard />}
+            />
 
-            <Route path="/dogs" element={<Dogs />} />
+            <Route
+              path="/dogs"
+              element={<Dogs />}
+            />
 
-            <Route path="/breeds" element={<Breeds />} />
+            <Route
+              path="/breeds"
+              element={<Breeds />}
+            />
 
-            <Route path="/vaccinations" element={<Vaccinations />} />
+            <Route
+              path="/vaccinations"
+              element={<Vaccinations />}
+            />
 
-            <Route path="/reminders" element={<Reminders />} />
+            <Route
+              path="/reminders"
+              element={<Reminders />}
+            />
 
-            <Route path="/nutrition" element={<Nutrition />} />
+            <Route
+              path="/nutrition"
+              element={<Nutrition />}
+            />
 
             <Route
               path="/health-history"
@@ -280,73 +370,17 @@ function AppContent() {
               element={<CareGuidance />}
             />
 
-            <Route path="/assistant" element={<Assistant />} />
+            <Route
+              path="/assistant"
+              element={<Assistant />}
+            />
 
-            <Route path="/profile" element={<Profile />} />
+            <Route
+              path="/profile"
+              element={<Profile />}
+            />
 
           </Route>
-
-        </Route>
-
-        {/* =====================================
-            ADMIN PAGES
-        ===================================== */}
-
-        {/* Admin Login and Registration */}
-
-        <Route
-          path="/admin/login"
-          element={<AdminLogin />}
-        />
-
-        <Route
-          path="/admin/register"
-          element={<AdminRegister />}
-        />
-
-        {/* Admin Pages with Admin Layout */}
-
-        <Route element={<AdminLayout />}>
-
-          <Route
-            path="/admin/dashboard"
-            element={<AdminDashboard />}
-          />
-
-          <Route
-            path="/admin/users"
-            element={<ManageUsers />}
-          />
-
-          <Route
-            path="/admin/breeds"
-            element={<ManageBreeds />}
-          />
-
-          <Route
-            path="/admin/vaccinations"
-            element={<ManageVaccinations />}
-          />
-
-          <Route
-            path="/admin/nutrition"
-            element={<ManageNutrition />}
-          />
-
-          <Route
-            path="/admin/health"
-            element={<ManageHealth />}
-          />
-
-          <Route
-            path="/admin/preventive-care"
-            element={<ManagePreventiveCare />}
-          />
-
-          <Route
-            path="/admin/content"
-            element={<ManageSystemContent />}
-          />
 
         </Route>
 
@@ -382,7 +416,7 @@ function AppContent() {
 
       </Routes>
 
-      {/* PUBLIC FOOTER */}
+      {/* Public Footer */}
 
       {showPublicLayout && <PublicFooter />}
 
