@@ -1,37 +1,90 @@
+import { useEffect, useState } from "react";
+import { collection, getDocs } from "firebase/firestore";
+import { db } from "../../firebase";
 import "../styles/Admin.css";
 
-const summaryCards = [
-  {
-    title: "Registered Users",
-    value: "--",
-    description: "Total user accounts",
-    icon: "♙",
-    color: "blue",
-  },
-  {
-    title: "Registered Dogs",
-    value: "--",
-    description: "Total dog profiles",
-    icon: "🐕",
-    color: "green",
-  },
-  {
-    title: "Dog Breeds",
-    value: "--",
-    description: "Available breed records",
-    icon: "🐾",
-    color: "orange",
-  },
-  {
-    title: "Vaccination Records",
-    value: "--",
-    description: "Total vaccination records",
-    icon: "✚",
-    color: "purple",
-  },
-];
-
 export default function AdminDashboard() {
+  const [counts, setCounts] = useState({
+    users: "--",
+    dogs: "--",
+    breeds: "--",
+    vaccinations: "--",
+  });
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadDashboardCounts = async () => {
+      try {
+        const usersSnapshot = await getDocs(collection(db, "users"));
+        const regularUsers = usersSnapshot.docs.filter(
+          (userDocument) => userDocument.data().role === "user"
+        );
+
+        const dogSnapshots = await Promise.all(
+          regularUsers.map((userDocument) =>
+            getDocs(collection(db, "users", userDocument.id, "dogs"))
+          )
+        );
+
+        const [breedsSnapshot, vaccinationRecordsSnapshot] = await Promise.all([
+          getDocs(collection(db, "breeds")),
+          getDocs(collection(db, "vaccinationRecords")).catch((error) => {
+            console.error("Admin access to vaccination records is not enabled yet:", error);
+            return null;
+          }),
+        ]);
+
+        if (isMounted) {
+          setCounts({
+            users: regularUsers.length,
+            dogs: dogSnapshots.reduce((total, snapshot) => total + snapshot.size, 0),
+            breeds: breedsSnapshot.size,
+            vaccinations: vaccinationRecordsSnapshot?.size ?? "--",
+          });
+        }
+      } catch (error) {
+        console.error("Unable to load Admin Dashboard data from Firestore:", error);
+      }
+    };
+
+    loadDashboardCounts();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const summaryCards = [
+    {
+      title: "Registered Users",
+      value: counts.users,
+      description: "Total user accounts",
+      icon: "♙",
+      color: "blue",
+    },
+    {
+      title: "Registered Dogs",
+      value: counts.dogs,
+      description: "Total dog profiles",
+      icon: "🐕",
+      color: "green",
+    },
+    {
+      title: "Dog Breeds",
+      value: counts.breeds,
+      description: "Available breed records",
+      icon: "🐾",
+      color: "orange",
+    },
+    {
+      title: "Vaccination Records",
+      value: counts.vaccinations,
+      description: "Total vaccination records",
+      icon: "✚",
+      color: "purple",
+    },
+  ];
+
   return (
     <div className="admin-dashboard">
 

@@ -1,6 +1,12 @@
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import "../styles/Admin.css";
+import {
+  subscribeToAdminCollection,
+  addAdminDocument,
+  updateAdminDocument,
+  deleteAdminDocument,
+} from "../services/firestoreAdminService";
 
 const initialBreeds = [
   {
@@ -61,6 +67,8 @@ const emptyForm = {
 
 export default function ManageBreeds() {
   const [breeds, setBreeds] = useState(initialBreeds);
+
+  useEffect(() => subscribeToAdminCollection("breeds", initialBreeds, setBreeds), []);
   const [searchTerm, setSearchTerm] = useState("");
   const [sizeFilter, setSizeFilter] = useState("All");
   const [showForm, setShowForm] = useState(false);
@@ -115,7 +123,7 @@ export default function ManageBreeds() {
     }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     const cleanedData = {
@@ -127,35 +135,31 @@ export default function ManageBreeds() {
       description: formData.description.trim(),
     };
 
-    if (editingBreed) {
-      setBreeds((current) =>
-        current.map((breed) =>
-          breed.id === editingBreed.id
-            ? { ...breed, ...cleanedData }
-            : breed
-        )
-      );
-    } else {
-      const newBreed = {
-        id: Date.now(),
-        ...cleanedData,
-      };
-
-      setBreeds((current) => [...current, newBreed]);
+    try {
+      if (editingBreed) {
+        await updateAdminDocument("breeds", editingBreed.id, cleanedData);
+      } else {
+        await addAdminDocument("breeds", cleanedData);
+      }
+      closeForm();
+    } catch (error) {
+      console.error("Unable to save breed:", error);
+      window.alert("Could not save the breed to Firestore. Check your connection and Firestore rules.");
     }
-
-    closeForm();
   };
 
-  const handleDelete = (breed) => {
+  const handleDelete = async (breed) => {
     const confirmed = window.confirm(
       `Are you sure you want to delete ${breed.name}?`
     );
 
     if (confirmed) {
-      setBreeds((current) =>
-        current.filter((item) => item.id !== breed.id)
-      );
+      try {
+        await deleteAdminDocument("breeds", breed.id);
+      } catch (error) {
+        console.error("Unable to delete breed:", error);
+        window.alert("Could not delete the breed from Firestore.");
+      }
     }
   };
 
@@ -422,9 +426,7 @@ export default function ManageBreeds() {
         </div>
       )}
 
-      <p className="admin-demo-notice">
-        Demo data only — breed information is not connected to Firestore yet.
-      </p>
+      
     </div>
   );
 }

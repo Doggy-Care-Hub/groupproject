@@ -1,6 +1,12 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import "../styles/Admin.css";
+import {
+  subscribeToAdminCollection,
+  addAdminDocument,
+  updateAdminDocument,
+  deleteAdminDocument,
+} from "../services/firestoreAdminService";
 
 const initialPreventiveData = [
   {
@@ -79,6 +85,8 @@ function ManagePreventiveCare() {
   const [preventiveData, setPreventiveData] = useState(
     initialPreventiveData
   );
+
+  useEffect(() => subscribeToAdminCollection("preventiveCareGuides", initialPreventiveData, setPreventiveData), []);
 
   const [searchTerm, setSearchTerm] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All");
@@ -168,7 +176,7 @@ function ManagePreventiveCare() {
     }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (
@@ -189,63 +197,56 @@ function ManagePreventiveCare() {
     );
 
     if (duplicateTitle) {
-      setErrorMessage(
-        "Preventive-care information with this title already exists."
-      );
+      setErrorMessage("Preventive-care information with this title already exists.");
       return;
     }
 
-    if (editingId !== null) {
-      setPreventiveData((previous) =>
-        previous.map((item) =>
-          item.id === editingId
-            ? {
-                ...item,
-                ...formData,
-                title: formData.title.trim(),
-                frequency: formData.frequency.trim(),
-              }
-            : item
-        )
-      );
-    } else {
-      const newItem = {
-        id: Date.now(),
-        ...formData,
-        title: formData.title.trim(),
-        frequency: formData.frequency.trim(),
-      };
+    const cleanedData = {
+      ...formData,
+      title: formData.title.trim(),
+      frequency: formData.frequency.trim(),
+    };
 
-      setPreventiveData((previous) => [...previous, newItem]);
+    try {
+      if (editingId !== null) {
+        await updateAdminDocument("preventiveCareGuides", editingId, cleanedData);
+      } else {
+        await addAdminDocument("preventiveCareGuides", cleanedData);
+      }
+      handleCloseModal();
+    } catch (error) {
+      console.error("Unable to save preventiveData item:", error);
+      setErrorMessage("Could not save to Firestore. Check your connection and Firestore rules.");
     }
-
-    handleCloseModal();
   };
 
-  const handleDelete = (id) => {
+  const handleDelete = async (id) => {
     const confirmed = window.confirm(
       "Are you sure you want to delete this preventive-care information?"
     );
 
     if (confirmed) {
-      setPreventiveData((previous) =>
-        previous.filter((item) => item.id !== id)
-      );
+      try {
+        await deleteAdminDocument("preventiveCareGuides", id);
+      } catch (error) {
+        console.error("Unable to delete preventiveData item:", error);
+        setErrorMessage("Could not delete this item from Firestore.");
+      }
     }
   };
 
-  const handleToggleStatus = (id) => {
-    setPreventiveData((previous) =>
-      previous.map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              status:
-                item.status === "Published" ? "Draft" : "Published",
-            }
-          : item
-      )
-    );
+  const handleToggleStatus = async (id) => {
+    const item = preventiveData.find((entry) => entry.id === id);
+    if (!item) return;
+
+    try {
+      await updateAdminDocument("preventiveCareGuides", id, {
+        status: item.status === "Published" ? "Draft" : "Published",
+      });
+    } catch (error) {
+      console.error("Unable to update preventiveData status:", error);
+      setErrorMessage("Could not update the status in Firestore.");
+    }
   };
 
   const clearFilters = () => {

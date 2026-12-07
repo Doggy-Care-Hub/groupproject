@@ -1,4 +1,4 @@
-﻿
+
 rules_version = '2';
 
 service cloud.firestore {
@@ -132,9 +132,9 @@ service cloud.firestore {
 
     match /vaccinationRecords/{recordId} {
 
-      allow read, delete: if isActiveUser(
-        resource.data.ownerUid
-      );
+      // Admins can read records for dashboard reporting; users can read only their own.
+      allow read: if isAdmin() || isActiveUser(resource.data.ownerUid);
+      allow delete: if isActiveUser(resource.data.ownerUid);
 
       allow create: if ownsDog(
         request.resource.data.ownerUid,

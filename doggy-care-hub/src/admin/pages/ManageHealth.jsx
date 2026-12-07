@@ -1,6 +1,12 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import "../styles/Admin.css";
+import {
+  subscribeToAdminCollection,
+  addAdminDocument,
+  updateAdminDocument,
+  deleteAdminDocument,
+} from "../services/firestoreAdminService";
 
 const initialHealthData = [
   {
@@ -71,6 +77,8 @@ const emptyForm = {
 
 function ManageHealth() {
   const [healthData, setHealthData] = useState(initialHealthData);
+
+  useEffect(() => subscribeToAdminCollection("healthGuides", initialHealthData, setHealthData), []);
   const [searchTerm, setSearchTerm] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All");
   const [lifeStageFilter, setLifeStageFilter] = useState("All");
@@ -153,7 +161,7 @@ function ManageHealth() {
     }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (
@@ -173,61 +181,52 @@ function ManageHealth() {
     );
 
     if (duplicateTitle) {
-      setErrorMessage(
-        "Health information with this title already exists."
-      );
+      setErrorMessage("Health information with this title already exists.");
       return;
     }
 
-    if (editingId !== null) {
-      setHealthData((previous) =>
-        previous.map((item) =>
-          item.id === editingId
-            ? {
-                ...item,
-                ...formData,
-                title: formData.title.trim(),
-              }
-            : item
-        )
-      );
-    } else {
-      const newItem = {
-        id: Date.now(),
-        ...formData,
-        title: formData.title.trim(),
-      };
+    const cleanedData = { ...formData, title: formData.title.trim() };
 
-      setHealthData((previous) => [...previous, newItem]);
+    try {
+      if (editingId !== null) {
+        await updateAdminDocument("healthGuides", editingId, cleanedData);
+      } else {
+        await addAdminDocument("healthGuides", cleanedData);
+      }
+      handleCloseModal();
+    } catch (error) {
+      console.error("Unable to save healthData item:", error);
+      setErrorMessage("Could not save to Firestore. Check your connection and Firestore rules.");
     }
-
-    handleCloseModal();
   };
 
-  const handleDelete = (id) => {
-    const confirmDelete = window.confirm(
+  const handleDelete = async (id) => {
+    const confirmed = window.confirm(
       "Are you sure you want to delete this health information?"
     );
 
-    if (confirmDelete) {
-      setHealthData((previous) =>
-        previous.filter((item) => item.id !== id)
-      );
+    if (confirmed) {
+      try {
+        await deleteAdminDocument("healthGuides", id);
+      } catch (error) {
+        console.error("Unable to delete healthData item:", error);
+        setErrorMessage("Could not delete this item from Firestore.");
+      }
     }
   };
 
-  const handleToggleStatus = (id) => {
-    setHealthData((previous) =>
-      previous.map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              status:
-                item.status === "Published" ? "Draft" : "Published",
-            }
-          : item
-      )
-    );
+  const handleToggleStatus = async (id) => {
+    const item = healthData.find((entry) => entry.id === id);
+    if (!item) return;
+
+    try {
+      await updateAdminDocument("healthGuides", id, {
+        status: item.status === "Published" ? "Draft" : "Published",
+      });
+    } catch (error) {
+      console.error("Unable to update healthData status:", error);
+      setErrorMessage("Could not update the status in Firestore.");
+    }
   };
 
   const clearFilters = () => {

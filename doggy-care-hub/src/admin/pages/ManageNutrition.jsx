@@ -1,6 +1,12 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import "../styles/Admin.css";
+import {
+  subscribeToAdminCollection,
+  addAdminDocument,
+  updateAdminDocument,
+  deleteAdminDocument,
+} from "../services/firestoreAdminService";
 
 const initialNutritionData = [
   {
@@ -60,6 +66,8 @@ const emptyForm = {
 
 function ManageNutrition() {
   const [nutritionData, setNutritionData] = useState(initialNutritionData);
+
+  useEffect(() => subscribeToAdminCollection("nutritionGuides", initialNutritionData, setNutritionData), []);
   const [searchTerm, setSearchTerm] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All");
   const [lifeStageFilter, setLifeStageFilter] = useState("All");
@@ -139,7 +147,7 @@ function ManageNutrition() {
     }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (
@@ -163,55 +171,48 @@ function ManageNutrition() {
       return;
     }
 
-    if (editingId !== null) {
-      setNutritionData((previous) =>
-        previous.map((item) =>
-          item.id === editingId
-            ? {
-                ...item,
-                ...formData,
-                title: formData.title.trim(),
-              }
-            : item
-        )
-      );
-    } else {
-      const newItem = {
-        id: Date.now(),
-        ...formData,
-        title: formData.title.trim(),
-      };
+    const cleanedData = { ...formData, title: formData.title.trim() };
 
-      setNutritionData((previous) => [...previous, newItem]);
+    try {
+      if (editingId !== null) {
+        await updateAdminDocument("nutritionGuides", editingId, cleanedData);
+      } else {
+        await addAdminDocument("nutritionGuides", cleanedData);
+      }
+      handleCloseModal();
+    } catch (error) {
+      console.error("Unable to save nutritionData item:", error);
+      setErrorMessage("Could not save to Firestore. Check your connection and Firestore rules.");
     }
-
-    handleCloseModal();
   };
 
-  const handleDelete = (id) => {
-    const confirmDelete = window.confirm(
+  const handleDelete = async (id) => {
+    const confirmed = window.confirm(
       "Are you sure you want to delete this nutrition information?"
     );
 
-    if (confirmDelete) {
-      setNutritionData((previous) =>
-        previous.filter((item) => item.id !== id)
-      );
+    if (confirmed) {
+      try {
+        await deleteAdminDocument("nutritionGuides", id);
+      } catch (error) {
+        console.error("Unable to delete nutritionData item:", error);
+        setErrorMessage("Could not delete this item from Firestore.");
+      }
     }
   };
 
-  const handleToggleStatus = (id) => {
-    setNutritionData((previous) =>
-      previous.map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              status:
-                item.status === "Published" ? "Draft" : "Published",
-            }
-          : item
-      )
-    );
+  const handleToggleStatus = async (id) => {
+    const item = nutritionData.find((entry) => entry.id === id);
+    if (!item) return;
+
+    try {
+      await updateAdminDocument("nutritionGuides", id, {
+        status: item.status === "Published" ? "Draft" : "Published",
+      });
+    } catch (error) {
+      console.error("Unable to update nutritionData status:", error);
+      setErrorMessage("Could not update the status in Firestore.");
+    }
   };
 
   return (

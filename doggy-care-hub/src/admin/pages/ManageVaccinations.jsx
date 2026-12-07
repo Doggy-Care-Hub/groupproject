@@ -1,6 +1,12 @@
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import "../styles/Admin.css";
+import {
+  subscribeToAdminCollection,
+  addAdminDocument,
+  updateAdminDocument,
+  deleteAdminDocument,
+} from "../services/firestoreAdminService";
 
 const initialVaccinations = [
   {
@@ -32,6 +38,41 @@ const initialVaccinations = [
   },
 ];
 
+const safeText = (value, fallback = "") => {
+  if (value === null || value === undefined) return fallback;
+  return typeof value === "string" ? value : String(value);
+};
+
+// Firestore records may have missing or differently named fields.
+// Normalize them before the component uses them so the page cannot crash
+// when a record has no name or description.
+const normalizeVaccination = (item) => {
+  const record = item && typeof item === "object" ? item : {};
+  const rawStatus = safeText(record.status).toLowerCase();
+
+  return {
+    ...record,
+    id: record.id ?? record.documentId ?? record.firestoreId ?? record._id,
+    name: safeText(
+      record.name ?? record.vaccineName ?? record.vaccinationName ?? record.title
+    ),
+    category: safeText(record.category ?? record.type ?? record.vaccineType, "Core") || "Core",
+    recommendedAge: safeText(
+      record.recommendedAge ?? record.recommended_age ?? record.ageGroup ?? record.age
+    ),
+    interval: safeText(
+      record.interval ?? record.schedule ?? record.frequency ?? record.boosterSchedule
+    ),
+    description: safeText(
+      record.description ?? record.details ?? record.information ?? record.content
+    ),
+    status:
+      rawStatus === "published" || record.isPublished === true
+        ? "Published"
+        : "Draft",
+  };
+};
+
 const emptyForm = {
   name: "",
   category: "Core",
@@ -42,7 +83,20 @@ const emptyForm = {
 };
 
 export default function ManageVaccinations() {
-  const [vaccinations, setVaccinations] = useState(initialVaccinations);
+  const [vaccinations, setVaccinations] = useState(() =>
+    initialVaccinations.map(normalizeVaccination)
+  );
+
+  useEffect(() => {
+    return subscribeToAdminCollection(
+      "vaccinationGuides",
+      initialVaccinations,
+      (items) => {
+        const records = Array.isArray(items) ? items : initialVaccinations;
+        setVaccinations(records.map(normalizeVaccination));
+      }
+    );
+  }, []);
   const [searchTerm, setSearchTerm] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState("All");
@@ -56,8 +110,8 @@ export default function ManageVaccinations() {
       const search = searchTerm.toLowerCase();
 
       const matchesSearch =
-        item.name.toLowerCase().includes(search) ||
-        item.description.toLowerCase().includes(search);
+        safeText(item?.name).toLowerCase().includes(search) ||
+        safeText(item?.description).toLowerCase().includes(search);
 
       const matchesCategory =
         categoryFilter === "All" || item.category === categoryFilter;
@@ -87,12 +141,12 @@ export default function ManageVaccinations() {
   const openEditForm = (item) => {
     setEditingItem(item);
     setFormData({
-      name: item.name,
-      category: item.category,
-      recommendedAge: item.recommendedAge,
-      interval: item.interval,
-      description: item.description,
-      status: item.status,
+      name: safeText(item.name),
+      category: safeText(item.category, "Core") || "Core",
+      recommendedAge: safeText(item.recommendedAge),
+      interval: safeText(item.interval),
+      description: safeText(item.description),
+      status: item.status === "Published" ? "Published" : "Draft",
     });
     setError("");
     setShowForm(true);
@@ -113,7 +167,7 @@ export default function ManageVaccinations() {
     }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     const cleanedData = {
@@ -136,7 +190,7 @@ export default function ManageVaccinations() {
 
     const duplicate = vaccinations.some(
       (item) =>
-        item.name.toLowerCase() === cleanedData.name.toLowerCase() &&
+        safeText(item?.name).trim().toLowerCase() === cleanedData.name.toLowerCase() &&
         item.id !== editingItem?.id
     );
 
@@ -145,48 +199,43 @@ export default function ManageVaccinations() {
       return;
     }
 
-    if (editingItem) {
-      setVaccinations((current) =>
-        current.map((item) =>
-          item.id === editingItem.id
-            ? { ...item, ...cleanedData }
-            : item
-        )
-      );
-    } else {
-      setVaccinations((current) => [
-        ...current,
-        { id: Date.now(), ...cleanedData },
-      ]);
+    try {
+      if (editingItem) {
+        await updateAdminDocument("vaccinationGuides", editingItem.id, cleanedData);
+      } else {
+        await addAdminDocument("vaccinationGuides", cleanedData);
+      }
+      closeForm();
+    } catch (error) {
+      console.error("Unable to save vaccination:", error);
+      setError("Could not save to Firestore. Check your connection and Firestore rules.");
     }
-
-    closeForm();
   };
 
-  const handleDelete = (item) => {
+  const handleDelete = async (item) => {
     const confirmed = window.confirm(
       `Are you sure you want to delete ${item.name}?`
     );
 
     if (confirmed) {
-      setVaccinations((current) =>
-        current.filter((vaccination) => vaccination.id !== item.id)
-      );
+      try {
+        await deleteAdminDocument("vaccinationGuides", item.id);
+      } catch (error) {
+        console.error("Unable to delete vaccination:", error);
+        setError("Could not delete this vaccination from Firestore.");
+      }
     }
   };
 
-  const toggleStatus = (item) => {
-    setVaccinations((current) =>
-      current.map((vaccination) =>
-        vaccination.id === item.id
-          ? {
-              ...vaccination,
-              status:
-                vaccination.status === "Published" ? "Draft" : "Published",
-            }
-          : vaccination
-      )
-    );
+  const toggleStatus = async (item) => {
+    try {
+      await updateAdminDocument("vaccinationGuides", item.id, {
+        status: item.status === "Published" ? "Draft" : "Published",
+      });
+    } catch (error) {
+      console.error("Unable to update vaccination status:", error);
+      setError("Could not update the vaccination status in Firestore.");
+    }
   };
 
   return (
@@ -476,10 +525,7 @@ export default function ManageVaccinations() {
         </div>
       )}
 
-      <p className="admin-demo-notice">
-        Demo data only — vaccination information and publication status are not
-        connected to Firestore.
-      </p>
+      
     </div>
   );
 }
