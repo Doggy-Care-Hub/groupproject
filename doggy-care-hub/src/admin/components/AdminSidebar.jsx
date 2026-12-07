@@ -38,11 +38,11 @@ const menuItems = [
     path: "/admin/preventive-care",
     icon: "✿",
   },
-  {
+  /*{
     title: "System Content",
     path: "/admin/content",
     icon: "▤",
-  },
+  },*/
 ];
 
 export default function AdminSidebar() {
